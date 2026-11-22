@@ -1,0 +1,25 @@
+# Odd News sources and filters.
+
+[filter]
+# Stories whose title, summary or link mention any of these words are hidden.
+# Whole-word match, case-insensitive; plurals, possessives and -ism/-ist/-ian
+# forms also match ("Trump" hides "Trump's", "pro-Trump" and "Trumpism",
+# but not "trumpet" or "trumped-up"). Changes apply on the next site rebuild.
+exclude = ["Trump"]
+
+# Subreddits, fetched via Reddit's official API (needs .env credentials).
+[reddit]
+subreddits = ["NewsOfTheStupid", "NewsOfTheWeird", "offbeat"]
+
+[[feeds]]
+slug = "mirror"
+name = "Mirror Weird News"
+url = "https://www.mirror.co.uk/news/weird-news/rss.xml"
+
+[[feeds]]
+slug = "fark"
+name = "Fark"
+url = "https://www.fark.com/fark.rss"
+# Fark's feed covers everything; keep only headlines with these [Tags].
+tags = ["Weird", "Strange", "Stupid", "Dumbass", "Florida", "Asinine",
+        "Unlikely", "Fail", "Amusing", "Awkward", "Ironic", "Silly", "Obvious"]
