@@ -11,6 +11,8 @@ exclude filter, and builds a static CSS website plus RSS feeds in output/.
 
 import argparse
 import calendar
+import csv
+import io
 import re
 import sqlite3
 import sys
@@ -28,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree as ET
+from zoneinfo import ZoneInfo
 
 import feedparser
 
@@ -38,8 +41,15 @@ DB_PATH = ROOT / "oddnews.db"
 LEGACY_DB_PATH = ROOT / "posts.db"
 OUTPUT_DIR = ROOT / "output"
 SOURCES_FILE = ROOT / "sources.toml"
+LOCAL_SOURCES_FILE = ROOT / "sources.local.toml"  # git-ignored: private links (e.g. the sheet URL)
 USER_AGENT = "odd-news/3.0 (personal news aggregator)"
 MAX_AGE_DAYS = 14  # overridden by [site] max_age_days in sources.toml
+KEEP_DAYS = 60  # overridden by [site] keep_days: stories older than this are deleted
+
+
+def keep_cutoff():
+    """Stories published before this are deleted from the database."""
+    return time.time() - max(KEEP_DAYS, MAX_AGE_DAYS) * 86400
 
 
 def max_age_cutoff():
@@ -69,9 +79,19 @@ CREATE TABLE IF NOT EXISTS items (
 
 def load_sources():
     cfg = tomllib.loads(SOURCES_FILE.read_text(encoding="utf-8"))
-    sources = cfg.get("feeds", [])
-    global MAX_AGE_DAYS
+    if LOCAL_SOURCES_FILE.exists():
+        local = tomllib.loads(LOCAL_SOURCES_FILE.read_text(encoding="utf-8"))
+        for key, value in local.items():
+            cfg[key] = {**cfg.get(key, {}), **value} if isinstance(value, dict) else value
+    sheet = cfg.get("reddit_sheet", {})
+    sources = [
+        {"slug": f"r-{sub.lower()}", "name": f"r/{sub}", "url": f"https://www.reddit.com/r/{sub}/",
+         "kind": "sheet", "sheet_url": sheet["url"], "timezone": sheet.get("timezone", "UTC")}
+        for sub in sheet.get("subreddits", []) if sheet.get("url")
+    ] + cfg.get("feeds", [])
+    global MAX_AGE_DAYS, KEEP_DAYS
     MAX_AGE_DAYS = cfg.get("site", {}).get("max_age_days", MAX_AGE_DAYS)
+    KEEP_DAYS = cfg.get("site", {}).get("keep_days", KEEP_DAYS)
     return sources, cfg.get("filter", {}).get("exclude", [])
 
 
@@ -191,28 +211,67 @@ def fetch_rss(source, now):
         }
 
 
+# Reddit via IFTTT: an applet adds a row to a Google Sheet for each new post, and the
+# sheet is published to the web as CSV. Columns: date ("December 5, 2026 at 08:28PM",
+# in the IFTTT account's time zone), author, title, link, post text, "/r/<sub>", permalink.
+
+def fetch_sheet(source, now, cache={}):
+    url = source["sheet_url"]
+    if url not in cache:  # one download per run, shared by every subreddit tab
+        with urlopen(Request(url, headers={"User-Agent": USER_AGENT}), timeout=20) as resp:
+            cache[url] = list(csv.reader(io.StringIO(resp.read().decode("utf-8", "replace"))))
+    tz = ZoneInfo(source["timezone"])
+    want = source["name"].lower()  # "r/newsofthestupid"
+    for row in cache[url]:
+        if len(row) < 7 or row[5].strip().strip("/").lower() != want:
+            continue
+        posted, author, title, link, text, _, permalink = (c.strip() for c in row[:7])
+        try:
+            created = datetime.strptime(posted, "%B %d, %Y at %I:%M%p").replace(tzinfo=tz).timestamp()
+        except ValueError:
+            continue  # a header row or a hand-edited cell
+        if created < max_age_cutoff() or not title:
+            continue
+        post_id = m.group(1) if (m := re.search(r"/comments/([a-z0-9]+)", permalink)) else permalink
+        image = link if urlparse(link).netloc in ("i.redd.it", "i.imgur.com") else None
+        yield {
+            "id": f"{source['slug']}:{post_id}", "source": source["slug"], "title": title,
+            "author": f"u/{author}" if author else None, "created_utc": created, "score": None,
+            "num_comments": None, "url": link or permalink, "discussion_url": permalink or None,
+            "summary": _strip_html(text)[:600], "image": image, "tag": None, "fetched_at": now,
+        }
+
+
 def gather(db, sources):
     now = datetime.now(timezone.utc).isoformat()
     for source in sources:
         try:
-            new = sum(upsert(db, item) for item in fetch_rss(source, now))
+            fetch = fetch_sheet if source.get("kind") == "sheet" else fetch_rss
+            new = sum(upsert(db, item) for item in fetch(source, now))
             db.commit()
             print(f"{source['name']}: {new} new")
         except Exception as exc:  # one broken source shouldn't stop the rest
             db.rollback()
             print(f"{source['name']}: failed ({exc})", file=sys.stderr)
-    fill_fark_images(db, [s["slug"] for s in sources if urlparse(s["url"]).netloc.endswith("fark.com")])
+    fill_images(db, [s["slug"] for s in sources if urlparse(s["url"]).netloc.endswith("fark.com")],
+                "discussion_url", "Fark")
+    fill_images(db, [s["slug"] for s in sources if s.get("kind") == "sheet"], "url", "Reddit")
+    pruned = db.execute("DELETE FROM items WHERE created_utc < ?", (keep_cutoff(),)).rowcount
+    db.commit()
+    if pruned:
+        print(f"Database: deleted {pruned} stories older than {max(KEEP_DAYS, MAX_AGE_DAYS)} days")
 
 
-# Fark's feed has no story images, but each story's comments page has an og:image
-# preview. Fark's image links are signed and expire after about a week, so expired
+# Fark's feed and the Reddit sheet have no story images, but the pages they link to have
+# an og:image preview (Fark: its comments page; Reddit: the linked article). Fark's image links are signed and expire after about a week, so expired
 # ones are looked up again. "" marks a story already checked that has no image.
 
-def _fark_image(page_url):
+def _og_image(page_url):
     req = Request(page_url, headers={"User-Agent": USER_AGENT})
     with urlopen(req, timeout=10) as resp:
         html = resp.read(400_000).decode("utf-8", "replace")
-    m = re.search(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', html)
+    m = (re.search(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', html)
+         or re.search(r'<meta[^>]+content="([^"]+)"[^>]+property="og:image"', html))
     url = unescape(m.group(1)) if m else ""
     return "" if "/site/" in url or "farkLogo" in url else url  # Fark's own logo
 
@@ -222,12 +281,13 @@ def _expired(image):
     return expires.isdigit() and int(expires) < time.time() + 3600
 
 
-def fill_fark_images(db, slugs, max_per_run=300):
+def fill_images(db, slugs, page_field, label, max_per_run=300):
     if not slugs:
         return
+    assert page_field in ("url", "discussion_url")
     rows = db.execute(
-        f"SELECT id, discussion_url, image FROM items WHERE source IN ({','.join('?' * len(slugs))})"
-        " AND created_utc >= ? AND discussion_url IS NOT NULL ORDER BY created_utc DESC",
+        f"SELECT id, {page_field} AS page, image FROM items WHERE source IN ({','.join('?' * len(slugs))})"
+        f" AND created_utc >= ? AND {page_field} IS NOT NULL ORDER BY created_utc DESC",
         (*slugs, max_age_cutoff())).fetchall()
     todo = [r for r in rows if r["image"] is None or (r["image"] and _expired(r["image"]))][:max_per_run]
     if not todo:
@@ -235,11 +295,13 @@ def fill_fark_images(db, slugs, max_per_run=300):
 
     def lookup(row):
         try:
-            return row["id"], _fark_image(row["discussion_url"])
+            if "reddit.com" in urlparse(row["page"]).netloc:
+                return row["id"], ""  # a text post: no article to take a picture from
+            return row["id"], _og_image(row["page"])
         except Exception:
             return row["id"], None  # network hiccup: try again next refresh
 
-    with ThreadPoolExecutor(max_workers=4) as pool:  # gentle on Fark
+    with ThreadPoolExecutor(max_workers=4) as pool:  # gentle on the sites
         results = list(pool.map(lookup, todo))
     found = 0
     for item_id, image in results:
@@ -247,7 +309,7 @@ def fill_fark_images(db, slugs, max_per_run=300):
             db.execute("UPDATE items SET image=? WHERE id=?", (image, item_id))
             found += bool(image)
     db.commit()
-    print(f"Fark images: {found} found for {len(todo)} stories")
+    print(f"{label} images: {found} found for {len(todo)} stories")
 
 
 # --- output -----------------------------------------------------------------

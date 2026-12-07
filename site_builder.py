@@ -80,6 +80,11 @@ button.tool[aria-pressed="true"] { background: var(--strong); color: var(--on-st
 }
 .post:hover { border-color: var(--strong); }
 .post[hidden] { display: none; }
+/* green NEW! on unread stories that arrived since the last visit */
+:root { --new: #0a7d32; }
+@media (prefers-color-scheme: dark) { :root { --new: #3ddc6a; } }
+.newbadge { display: none; color: var(--new); font-weight: 800; letter-spacing: .04em; }
+.post.new .newbadge { display: inline; }
 .content { flex: 1; min-width: 0; }
 .thumb {
   flex: none; width: 112px; height: 84px; border-radius: 2px; object-fit: cover;
@@ -143,6 +148,18 @@ const store = {
 const read = new Set(store.get(READ_KEY, []));
 const save = () => store.set(READ_KEY, [...read].slice(-20000));
 const shown = () => [...document.querySelectorAll(".post")].filter(p => !p.hidden);
+
+// NEW!: stories that reached the site since the previous visit. A visit is a browser
+// tab session, so moving between pages keeps the labels; a first visit uses 24 hours.
+const VISIT_KEY = "oddnews-last-visit";
+let since = 0;
+try { since = Number(sessionStorage.getItem(VISIT_KEY)) || 0; } catch {}
+if (!since) {
+  const now = Math.floor(Date.now() / 1000);
+  since = store.get(VISIT_KEY, now - 86400);
+  try { sessionStorage.setItem(VISIT_KEY, since); } catch {}
+  store.set(VISIT_KEY, now);
+}
 const ids = p => JSON.parse(p.dataset.ids);
 const isRead = p => ids(p).some(i => read.has(i));
 const mark = (p, on) => ids(p).forEach(i => on ? read.add(i) : read.delete(i));
@@ -150,6 +167,7 @@ function paint() {
   document.querySelectorAll(".post").forEach(p => {
     const r = isRead(p), b = p.querySelector(".readbtn");
     p.classList.toggle("read", r);
+    p.classList.toggle("new", !r && Number(p.dataset.fetched) > since);
     b.textContent = r ? "\u2713 Read" : "Mark read";
     b.setAttribute("aria-pressed", r);
   });
@@ -164,6 +182,8 @@ function paint() {
     a.querySelector(".count").textContent = n && !done ? `${n}/${total}` : total;
     a.title = done ? "All read" : n ? `${n} of ${total} read` : `${total} stories`;
   });
+  const cnt = document.getElementById("count");
+  if (cnt) cnt.textContent = shown().length;
   const rc = document.getElementById("readcount");
   if (rc) rc.textContent = shown().filter(isRead).length;
 }
@@ -196,14 +216,11 @@ paint();
 SNAPSHOT_JS = """
 function show() {
   const pick = location.hash.slice(1) || "index";
-  let n = 0;
   document.querySelectorAll(".post").forEach(p => {
     p.hidden = !(pick === "index" || p.dataset.source === pick);
-    if (!p.hidden) n++;
   });
   document.querySelectorAll("nav a").forEach(a =>
     a.classList.toggle("active", a.getAttribute("href") === "#" + pick));
-  document.getElementById("count").textContent = n;
   paint();
   window.scrollTo(0, 0);
 }
@@ -232,6 +249,14 @@ def _link(href, text, cls=None):
     return f'<a{attr} href="{escape(href)}" target="_blank" rel="noopener">{text}</a>'
 
 
+def _fetched(it):
+    """When the story first reached the database (Unix seconds), for the NEW! label."""
+    try:
+        return int(datetime.fromisoformat(it["fetched_at"]).timestamp())
+    except (KeyError, TypeError, ValueError):
+        return int(it["created_utc"])
+
+
 def _post_html(it, now, snapshot=False):
     stamp = datetime.fromtimestamp(it["created_utc"], timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     url, discussion = it["url"], it["discussion_url"]
@@ -246,9 +271,10 @@ def _post_html(it, now, snapshot=False):
     if it["author"]:
         meta.append(f'<span>{escape(it["author"])}</span>')
     meta.append(f'<time title="{stamp}">{_ago(it["created_utc"], now)}</time>')
+    meta.append('<span class="newbadge">NEW!</span>')
 
     title = _link(main_link, escape(it["title"])) if main_link else escape(it["title"])
-    parts = [f'<article class="post" data-source="{escape(it["source"])}" data-ids="{escape(json.dumps(it.get("ids", [it["id"]])))}"><div class="content"><div class="meta">{"".join(meta)}</div>',
+    parts = [f'<article class="post" data-source="{escape(it["source"])}" data-ids="{escape(json.dumps(it.get("ids", [it["id"]])))}" data-fetched="{_fetched(it)}"><div class="content"><div class="meta">{"".join(meta)}</div>',
              f"<h2>{title}</h2>"]
     if external and "fark.com" not in host and host != "news.google.com":
         parts.append(f'<div class="domain">{_link(url, escape(host.removeprefix("www.")))}</div>')
@@ -370,7 +396,8 @@ def build_site(items, sources, out_dir: Path, hidden=0, exclude=()):
     for slug, title, page_items in pages:
         html = "".join(_post_html(i, now) for i in page_items)
         feed = "all" if slug == "index" else slug
-        info = (f'<div class="info"><span>{len(page_items)} stories · <a href="{escape(feed)}.xml">RSS</a>'
+        info = (f'<div class="info"><span><span id="count">{len(page_items)}</span> stories · '
+                f'<a href="{escape(feed)}.xml">RSS</a>'
                 f'{filter_note if slug == "index" else ""}</span> · {TOOLS}</div>')
         page = _page(title, slug, sources, counts, html, info, generated, ids_js=version)
         (out_dir / f"{slug}.html").write_text(page, encoding="utf-8")

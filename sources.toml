@@ -3,6 +3,8 @@
 [site]
 # Only stories published in the last this-many days are fetched and shown.
 max_age_days = 14
+# Stories older than this many days are permanently deleted from the database.
+keep_days = 60
 
 [filter]
 # Stories whose title, summary or link mention any of these words are hidden.
@@ -10,6 +12,15 @@ max_age_days = 14
 # forms also match ("Trump" hides "Trump's", "pro-Trump" and "Trumpism",
 # but not "trumpet" or "trumped-up"). Changes apply on the next site rebuild.
 exclude = ["Trump", "Vance", "RFK", "Stephen Miller", "Elon", "Musk", "Hegseth", "MAGA"]
+
+# Reddit, via an IFTTT applet that adds each new post in these subreddits to a Google
+# Sheet published to the web as CSV. Each subreddit gets its own tab. The sheet's link
+# goes in sources.local.toml (git-ignored, so it stays out of the public repo):
+#   [reddit_sheet]
+#   url = "https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
+[reddit_sheet]
+subreddits = ["NewsOfTheStupid", "NewsOfTheWeird", "offbeat"]
+timezone = "America/Los_Angeles"  # IFTTT writes dates in your IFTTT account's time zone
 
 # News sources: any RSS or Atom feed. Each needs a unique slug, a name and a url.
 

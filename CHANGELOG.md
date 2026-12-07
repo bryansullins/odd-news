@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-06
+
+### Added
+- Reddit is back as a source, through IFTTT: posts that an IFTTT applet writes to a Google Sheet (published as CSV) appear in r/NewsOfTheStupid, r/NewsOfTheWeird and r/offbeat tabs, with thumbnails from the linked articles. Configured in `[reddit_sheet]`; the sheet link lives in the git-ignored `sources.local.toml`.
+- Green "NEW!" label on unread stories that arrived since your last visit (a browser tab session; the first visit labels the last 24 hours).
+
+### Changed
+- The preview-image lookup that filled in Fark thumbnails now also fills in Reddit ones, from the linked article.
+- The database permanently deletes stories older than `[site] keep_days` (default 60) on each fetch.
+- Page story counts update live as stories are read or hidden.
+
 ## [3.0.0] - 2026-12-06
 
 ### Added
