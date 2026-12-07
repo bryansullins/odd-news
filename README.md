@@ -1,42 +1,65 @@
-# Odd News
+# Odd News Aggregator
 
 A local website that collects crazy, stupid and bizarre news from several sources and filters out stories about topics you don't want to see. By default it hides anything that mentions Trump.
 
 ## Sources
 
-Sources are set in `sources.toml`:
+Sources are set in `sources.toml`. All are public RSS feeds, so no accounts or API keys are needed:
 
-| Source | How it's fetched |
+| Source | Feed |
 |---|---|
-| r/NewsOfTheStupid, r/NewsOfTheWeird, r/offbeat | Reddit's official API (needs credentials, see Setup) |
-| [Mirror Weird News](https://www.mirror.co.uk/news/weird-news/rss.xml) | RSS |
-| [Fark](https://www.fark.com/fark.rss) | RSS. Only headlines with odd-news tags such as `[Weird]`, `[Dumbass]` or `[Florida]` are kept |
+| Mirror Weird News | https://www.mirror.co.uk/news/weird-news/rss.xml |
+| Fark | https://www.fark.com/fark.rss. Only headlines with odd-news tags such as `[Weird]`, `[Dumbass]` or `[Florida]` are kept |
+| UPI Odd News | https://rss.upi.com/news/odd_news.rss |
+| NY Post Weird But True | https://nypost.com/weird-but-true/feed/ |
+| Metro Weird | https://metro.co.uk/news/weird/feed/ |
+| Daily Star Weird | https://www.dailystar.co.uk/news/weird-news/?service=rss |
+| The Smoking Gun | https://www.thesmokinggun.com/rss.xml |
+| Sky News Strange | https://feeds.skynews.com/feeds/rss/strange.xml |
+| NPR | https://feeds.npr.org/1146/rss.xml |
+| Florida Man, Bizarre Police Say, News of the Weird | Google News searches (see below) |
+| Strange Finds, Strangest Lists | Google News searches for TSA/airport finds and "strangest items" or lost-and-found lists |
+| Improbable Research | https://improbable.com/feed/ (the Ig Nobel Prize folks) |
 
-To add a subreddit, put it in `[reddit] subreddits`. To add any RSS or Atom feed, add a `[[feeds]]` block with a `slug`, `name` and `url`. A feed can also have an optional `tags` list, which keeps only headlines ending in one of those `[Tags]`.
+To add any RSS or Atom feed, add a `[[feeds]]` block with a `slug`, `name` and `url`. A feed can also have an optional `tags` list, which keeps only headlines ending in one of those `[Tags]`. A feed that fails is reported and skipped; the others still update.
+
+### Google News searches
+
+Any Google News search works as a feed: `https://news.google.com/rss/search?q=<terms>&hl=en-US&gl=US&ceid=US:en`. Add `when:7d` to the terms to keep results to the last week. The included searches are `"florida man"`, `bizarre "police say"`, `"news of the weird"`, TSA `"found in"` a bag or carry-on (Strange Finds), and `"strangest items"`/`"weirdest items"` or lost-and-found lists (Strangest Lists). The two low-volume list searches look back 14 days; the rest 7. For these feeds, the publisher's name is moved from the end of the title to the author spot. Searches aren't curated, so they bring in some ordinary or grim news along with the weird stuff.
+
+Stories are always deduplicated: the same headline, or the same story link (ignoring `www.`, `http`/`https` and tracking tags like `utm_`), is shown only once, from whichever source had it first. This matters most with overlapping searches.
+
+Reddit is no longer a source: Reddit stopped granting API access to personal projects and is shutting down its RSS feeds.
+
+## Story age
+
+Only stories published in the last 14 days are fetched and shown. Change `[site] max_age_days` in `sources.toml` to adjust. Older stories already in the database are kept, just not shown, so raising the limit brings them back on the next rebuild.
 
 ## Filtering
 
-`[filter] exclude` in `sources.toml` lists words that hide a story when they appear in its title, summary or link. It's set to `["Trump"]`.
+`[filter] exclude` in `sources.toml` lists words that hide a story when they appear in its title, summary or link. It's set to Trump, Vance, RFK, Stephen Miller, Elon, Musk, Hegseth and MAGA. (Note that "Musk" also hides the rare story about musk oxen or musk perfume.)
 
 - Matching ignores case and works on whole words. Plurals, possessives and -ism/-ist/-ian forms also match: "Trump" hides "Trump's", "pro-Trump" and "Trumpism", but not "trumpet" or "trumped-up".
 - Hidden stories stay in the database, so editing the list takes effect on the next site rebuild, both ways.
+- A feed can also have `skip_titles`: phrases that hide that feed's own filler when they appear in a headline (case-insensitive). Fark uses it to drop the daily Merriam-Webster word of the day and posts about Fark itself (the Weird News Quiz, headline bingo, "Farker" shout-outs).
 - The All page shows how many stories are currently hidden.
 
 ## What it builds
 
 All output goes to `output/`:
 
-- An All page with every source merged newest-first, plus one page per source. Each story shows a source badge, tag, author, age, link, summary, thumbnail and score/comment count where the source provides them.
+- An All page with every source merged newest-first, plus one page per source. Categories are in a sidebar with the number of stories in each (a swipeable row at the top on narrow screens). The count also shows your reading progress: `25` means none read, `3/25` means 3 of 25 read, and a greyed-out `✓ 25` means the whole category is read. A shared `ids.js` file lists every category's stories so each page can show progress for all of them. Each story shows a source badge, tag, author, age, link, a short summary, thumbnail and comment count where the source provides them. Thumbnails are linked from the news sites, not downloaded or copied. When a feed has no separate image or summary, they're taken from the story's content. Fark's feed has no images, so each new Fark story's preview image is looked up on its Fark comments page (a few at a time, once per story; Fark's image links expire after about a week and are looked up again when they do). Google News feeds don't include images.
 - RSS feeds: `all.xml` plus one per source. These have the filter applied too.
-- The site follows your system's light/dark mode and works at phone widths.
+- The site uses The Liquored Up Low Down's look: black and white, the podcast logo (`assets/luld-logo.png`) in the header, and condensed Didone display type (Oranienbaum from Google Fonts, falling back to Bodoni/Didot offline). Thumbnails are grayscale until hovered.
+- **Read tracking:** each story has a "Mark read" button, and opening a story's headline checks it off too. Read stories are dimmed and struck through; "Hide read" hides them and "Mark all read" checks off everything on the current page. "Mark all read" is at both the top and the bottom of each page, next to a "Back to top" button, so there's no need to scroll back up. Read status is saved in your browser (localStorage) by story ID, so it survives refreshes and rebuilds for as long as a story is in the two-week window. A deduplicated story stays read whichever source's copy is shown. It's per browser and per device, and per way of opening the site: `http://localhost:8000/` and the `output/index.html` file keep separate lists, so open it the same way each time. It works in snapshots too.
+- It follows your system's light/dark mode (the logo inverts in dark mode) and works at phone widths.
 - Only `http`/`https` links and images from sources are used; anything else (e.g. `javascript:`) is dropped, and a story with no usable link shows as a plain title.
 
-Stories are stored once each in `oddnews.db` (SQLite). Reddit scores and comment counts are refreshed on each fetch.
+Stories are stored once each in `oddnews.db` (SQLite). Fark comment counts are refreshed on each fetch.
 
 ## Setup
 
-1. Install [uv](https://docs.astral.sh/uv/). Dependencies (`praw`, `python-dotenv`, `feedparser`) are declared inline in the script.
-2. For Reddit, create an app at https://www.reddit.com/prefs/apps: choose **script** and set the redirect URI to `http://localhost:8080`. Then run `cp .env.example .env` and fill in the client ID, the secret and your username. Without this, Reddit is skipped and the other sources still work.
+Install [uv](https://docs.astral.sh/uv/). The only dependency (`feedparser`) is declared inline in the script.
 
 ## Usage
 
@@ -45,12 +68,25 @@ Stories are stored once each in `oddnews.db` (SQLite). Reddit scores and comment
 ./oddnews.py --serve               # also serve at http://localhost:8000/, re-fetching every 30 min
 ./oddnews.py --serve --refresh 10  # re-fetch every 10 minutes (0 = never)
 ./oddnews.py --serve --port 9000   # use a different port
+./oddnews.py --serve --open         # also open the site in your browser
+./oddnews.py --snapshot ~/Desktop/odd-news.html   # also save a single-file copy to share
 ./oddnews.py --no-fetch --serve    # rebuild from the database without fetching first
-./oddnews.py --limit 500           # posts per subreddit (Reddit caps listings at ~1000)
 ```
 
 If a scheduled refresh fails while serving (for example, a typo in `sources.toml`), the error is printed, the last good site keeps being served, and the next refresh tries again.
 
-You can also open `output/index.html` directly in a browser without running the server.
+### Automatic hourly refresh (macOS)
 
-Reddit's free API tier allows about 100 requests per minute and is for non-commercial use only.
+A launchd job, `~/Library/LaunchAgents/com.oddnews.refresh.plist`, runs `oddnews.py --snapshot ~/Desktop/odd-news.html` every hour while the Mac is on (and once when you log in). It rebuilds `output/` and the Desktop snapshot. Output goes to `refresh.log` in this folder. Feeds only hold their latest stories (Fark's about a day's worth), so frequent runs are what fill the two-week window.
+
+```sh
+launchctl kickstart gui/$(id -u)/com.oddnews.refresh       # run it now
+launchctl bootout gui/$(id -u)/com.oddnews.refresh         # turn it off
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oddnews.refresh.plist   # turn it back on
+```
+
+### Sharing a snapshot
+
+`--snapshot FILE` saves the whole site as one HTML file, with the styles and logo built in. Send it to anyone: they double-click it to open it in their browser, with nothing to install, and the category sidebar, counts and read tracking still work. Thumbnails load from the news sites, so they need an internet connection. It's a frozen copy, so make a new one to share newer stories. Fonts load from Google when online and fall back to a built-in serif otherwise.
+
+You can also open `output/index.html` directly in a browser without running the server.

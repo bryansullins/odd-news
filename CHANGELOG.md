@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-06
+
+### Added
+- New feeds: UPI Odd News, NY Post Weird But True, Metro Weird, Daily Star Weird, The Smoking Gun, Sky News Strange and NPR.
+- Google News search feeds: "Florida Man", "Bizarre, Police Say" and "News of the Weird". Publisher names are moved from the title to the author spot.
+- Strange lists sources: "Strange Finds" (TSA and airport finds) and "Strangest Lists" (strangest-items and lost-and-found lists) Google News searches, and the Improbable Research (Ig Nobel) feed.
+- Category sidebar with the number of stories in each category (a swipeable row at the top on narrow screens).
+- "Mark all read" and "Back to top" buttons at the bottom of every page.
+- Sidebar reading progress: each category shows how many of its stories are read (`3/25`), and fully read categories get a ✓ and are greyed out.
+- Read tracking: "Mark read" on each story (opening a headline also checks it off), "Hide read" and "Mark all read", saved in the browser by story ID so marks survive refreshes; a deduplicated story stays read whichever copy is shown. Works in snapshots too.
+- Hourly automatic refresh on macOS via a launchd job (`com.oddnews.refresh`), which also refreshes the Desktop snapshot; logs to `refresh.log` (git-ignored).
+- `--snapshot FILE`: also save the site as one self-contained HTML file (inline styles and logo, linked thumbnails, working source tabs) to send to someone who won't run the script.
+- `--open`: with `--serve`, open the site in the default browser.
+- Stories are always deduplicated: the same headline or the same story link from more than one source is shown only once.
+- Per-feed `skip_titles` in `sources.toml`: headline phrases that hide a feed's own filler. Fark skips the Merriam-Webster word of the day and posts about Fark itself (Weird News Quiz, headline bingo, Farker shout-outs).
+- `[site] max_age_days` in `sources.toml` (default 14): only stories from the last two weeks are fetched and shown.
+- Fark thumbnails: each Fark story's preview image is looked up on its comments page, and looked up again when Fark's signed image link expires.
+- Thumbnails and summaries are taken from a story's content (or `media:thumbnail`) when a feed has no separate image or summary.
+
+### Changed
+- Exclude filter now also hides Vance, RFK, Stephen Miller, Elon, Musk, Hegseth and MAGA, alongside Trump.
+- The site is titled "Odd News Aggregator" (header, page titles and the combined RSS feed).
+- The All page and category pages show every story in the two-week window (previously capped at 300).
+- New theme matching The Liquored Up Low Down podcast: black and white, its logo in the header and as the favicon, condensed Didone display type, grayscale thumbnails until hovered.
+- Files are read and written as UTF-8 and the "Updated" time is formatted without Unix-only codes, so the site also builds on Windows.
+- Stored summaries are filled in on a later fetch if they were empty the first time.
+
+### Removed
+- Reddit support: the r/NewsOfTheStupid, r/NewsOfTheWeird and r/offbeat sources, the `[reddit]` section of `sources.toml`, the `--limit` option, `.env.example`, and the `praw` and `python-dotenv` dependencies. Reddit no longer grants API access to personal projects and is shutting down its RSS feeds.
+
 ## [2.0.1] - 2026-11-21
 
 ### Fixed
