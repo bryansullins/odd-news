@@ -29,11 +29,23 @@ Any Google News search works as a feed: `https://news.google.com/rss/search?q=<t
 
 Stories are always deduplicated: the same headline, or the same story link (ignoring `www.`, `http`/`https` and tracking tags like `utm_`), is shown only once, from whichever source had it first. This matters most with overlapping searches.
 
-Reddit is no longer a source: Reddit stopped granting API access to personal projects and is shutting down its RSS feeds.
+### Reddit via IFTTT
+
+Reddit no longer grants API access to personal projects and is shutting down its RSS feeds, so Reddit posts arrive through IFTTT instead: an applet adds a row to a Google Sheet for each new post in r/NewsOfTheStupid, r/NewsOfTheWeird and r/offbeat, and the sheet is published to the web as CSV (File → Share → Publish to web). Each hourly refresh downloads it once.
+
+- Each subreddit in `[reddit_sheet] subreddits` gets its own tab, listed first. The sheet's columns are date, author, title, link, post text, subreddit and permalink, in IFTTT's order; dates are read in `[reddit_sheet] timezone` (your IFTTT account's time zone).
+- The published link goes in `sources.local.toml`, which git ignores, so it stays out of the public repo:
+  ```toml
+  [reddit_sheet]
+  url = "https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
+  ```
+  Without it, the Reddit tabs are skipped.
+- Thumbnails come from the linked article's preview image (or the image itself for i.redd.it links). Each story links to the article, with the Reddit thread as its comments link.
+- IFTTT starts a new spreadsheet when one reaches 2,000 rows, which would stop the published link updating. Only the last two weeks are used, so clearing old rows now and then avoids that.
 
 ## Story age
 
-Only stories published in the last 14 days are fetched and shown. Change `[site] max_age_days` in `sources.toml` to adjust. Older stories already in the database are kept, just not shown, so raising the limit brings them back on the next rebuild.
+Only stories published in the last 14 days are fetched and shown, read or not (`[site] max_age_days` in `sources.toml`). Older stories stay in the database, so raising the limit brings them back, until they're older than `[site] keep_days` (60): those are permanently deleted on each fetch.
 
 ## Filtering
 
@@ -51,6 +63,7 @@ All output goes to `output/`:
 - An All page with every source merged newest-first, plus one page per source. Categories are in a sidebar with the number of stories in each (a swipeable row at the top on narrow screens). The count also shows your reading progress: `25` means none read, `3/25` means 3 of 25 read, and a greyed-out `✓ 25` means the whole category is read. A shared `ids.js` file lists every category's stories so each page can show progress for all of them. Each story shows a source badge, tag, author, age, link, a short summary, thumbnail and comment count where the source provides them. Thumbnails are linked from the news sites, not downloaded or copied. When a feed has no separate image or summary, they're taken from the story's content. Fark's feed has no images, so each new Fark story's preview image is looked up on its Fark comments page (a few at a time, once per story; Fark's image links expire after about a week and are looked up again when they do). Google News feeds don't include images.
 - RSS feeds: `all.xml` plus one per source. These have the filter applied too.
 - The site uses The Liquored Up Low Down's look: black and white, the podcast logo (`assets/luld-logo.png`) in the header, and condensed Didone display type (Oranienbaum from Google Fonts, falling back to Bodoni/Didot offline). Thumbnails are grayscale until hovered.
+- **NEW! label:** unread stories that reached the site since your last visit get a green "NEW!". A visit is a browser tab session, so moving between pages keeps the labels; your first visit labels the last 24 hours. The label goes away once a story is read.
 - **Read tracking:** each story has a "Mark read" button, and opening a story's headline checks it off too. Read stories are dimmed and struck through; "Hide read" hides them and "Mark all read" checks off everything on the current page. "Mark all read" is at both the top and the bottom of each page, next to a "Back to top" button, so there's no need to scroll back up. Read status is saved in your browser (localStorage) by story ID, so it survives refreshes and rebuilds for as long as a story is in the two-week window. A deduplicated story stays read whichever source's copy is shown. It's per browser and per device, and per way of opening the site: `http://localhost:8000/` and the `output/index.html` file keep separate lists, so open it the same way each time. It works in snapshots too.
 - It follows your system's light/dark mode (the logo inverts in dark mode) and works at phone widths.
 - Only `http`/`https` links and images from sources are used; anything else (e.g. `javascript:`) is dropped, and a story with no usable link shows as a plain title.
