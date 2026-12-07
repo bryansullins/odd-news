@@ -47,9 +47,16 @@ name = "UPI Odd News"
 url = "https://rss.upi.com/news/odd_news.rss"
 
 [[feeds]]
+# The NY Post's own Weird But True feed barely updates, so this is a Google News search
+# of the NY Post for headlines containing bizarre/weird/strange ("intitle:" — without it,
+# Google matches the words anywhere in the article and returns ordinary news). "-word"
+# exclusions collapse these searches, so filler is dropped with skip_titles instead.
 slug = "nypost"
-name = "NY Post Weird But True"
-url = "https://nypost.com/weird-but-true/feed/"
+name = "NY Post Weird"
+url = "https://news.google.com/rss/search?q=site:nypost.com+intitle:bizarre+OR+intitle:weird+OR+intitle:strange+when:14d&hl=en-US&gl=US&ceid=US:en"
+skip_titles = ["superfood", "recipe", "diet", "workout", "skincare", "NFL", "NBA", "MLB", "NHL",
+               "quarterback", "Jaguars", "Jets", "Giants", "Knicks", "Yankees", "Mets", "Rangers",
+               "Nets", "Steelers", "Brady", "Gronkowski", "Rodgers"]
 
 [[feeds]]
 slug = "metro"

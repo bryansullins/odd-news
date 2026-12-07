@@ -11,7 +11,7 @@ Sources are set in `sources.toml`. All are public RSS feeds, so no accounts or A
 | Mirror Weird News | https://www.mirror.co.uk/news/weird-news/rss.xml |
 | Fark | https://www.fark.com/fark.rss. Only headlines with odd-news tags such as `[Weird]`, `[Dumbass]` or `[Florida]` are kept |
 | UPI Odd News | https://rss.upi.com/news/odd_news.rss |
-| NY Post Weird But True | https://nypost.com/weird-but-true/feed/ |
+| NY Post Weird | Google News search of nypost.com for headlines containing bizarre, weird or strange (the Post's own Weird But True feed barely updates) |
 | Metro Weird | https://metro.co.uk/news/weird/feed/ |
 | Daily Star Weird | https://www.dailystar.co.uk/news/weird-news/?service=rss |
 | The Smoking Gun | https://www.thesmokinggun.com/rss.xml |
@@ -25,7 +25,7 @@ To add any RSS or Atom feed, add a `[[feeds]]` block with a `slug`, `name` and `
 
 ### Google News searches
 
-Any Google News search works as a feed: `https://news.google.com/rss/search?q=<terms>&hl=en-US&gl=US&ceid=US:en`. Add `when:7d` to the terms to keep results to the last week. The included searches are `"florida man"`, `bizarre "police say"`, `"news of the weird"`, TSA `"found in"` a bag or carry-on (Strange Finds), and `"strangest items"`/`"weirdest items"` or lost-and-found lists (Strangest Lists). The two low-volume list searches look back 14 days; the rest 7. For these feeds, the publisher's name is moved from the end of the title to the author spot. Searches aren't curated, so they bring in some ordinary or grim news along with the weird stuff.
+Any Google News search works as a feed: `https://news.google.com/rss/search?q=<terms>&hl=en-US&gl=US&ceid=US:en`. Add `when:7d` to the terms to keep results to the last week, and `site:example.com` to search one outlet. Use `intitle:word` to require a word in the headline. Avoid `-word` exclusions: Google News collapses the results to almost nothing, so filter with `skip_titles` instead. The included searches are `"florida man"`, `bizarre "police say"`, `"news of the weird"`, TSA `"found in"` a bag or carry-on (Strange Finds), and `"strangest items"`/`"weirdest items"` or lost-and-found lists (Strangest Lists). The two low-volume list searches look back 14 days; the rest 7. For these feeds, the publisher's name is moved from the end of the title to the author spot. Searches aren't curated, so they bring in some ordinary or grim news along with the weird stuff.
 
 Stories are always deduplicated: the same headline, or the same story link (ignoring `www.`, `http`/`https` and tracking tags like `utm_`), is shown only once, from whichever source had it first. This matters most with overlapping searches.
 
@@ -53,7 +53,7 @@ Only stories published in the last 14 days are fetched and shown, read or not (`
 
 - Matching ignores case and works on whole words. Plurals, possessives and -ism/-ist/-ian forms also match: "Trump" hides "Trump's", "pro-Trump" and "Trumpism", but not "trumpet" or "trumped-up".
 - Hidden stories stay in the database, so editing the list takes effect on the next site rebuild, both ways.
-- A feed can also have `skip_titles`: phrases that hide that feed's own filler when they appear in a headline (case-insensitive). Fark uses it to drop the daily Merriam-Webster word of the day and posts about Fark itself (the Weird News Quiz, headline bingo, "Farker" shout-outs).
+- A feed can also have `skip_titles`: phrases that hide that feed's own filler when they appear in a headline (case-insensitive, matched at the start of a word, so "Mets" doesn't hide "helmets"). NY Post Weird uses it to drop sports, diet and recipe stories. Fark uses it to drop the daily Merriam-Webster word of the day and posts about Fark itself (the Weird News Quiz, headline bingo, "Farker" shout-outs).
 - The All page shows how many stories are currently hidden.
 
 ## What it builds

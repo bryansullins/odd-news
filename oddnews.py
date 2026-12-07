@@ -317,7 +317,10 @@ def fill_images(db, slugs, page_field, label, max_per_run=300):
 def visible_items(db, sources, exclude):
     names = {s["slug"]: s["name"] for s in sources}
     # per-feed "skip_titles": phrases that drop a feed's own filler (e.g. Fark's word of the day)
-    skips = {s["slug"]: [w.lower() for w in s.get("skip_titles", [])] for s in sources}
+    # matched at the start of a word, so "Mets" doesn't hide "helmets"
+    skips = {s["slug"]: re.compile(r"\b(?:" + "|".join(re.escape(w) for w in s["skip_titles"]) + ")",
+                                   re.IGNORECASE)
+             for s in sources if s.get("skip_titles")}
     hidden, shown, seen = 0, [], {}  # dedupe key -> the story shown for it
     is_excluded = exclude_matcher(exclude)
     rows = db.execute("SELECT * FROM items WHERE created_utc >= ? ORDER BY created_utc DESC",
@@ -326,7 +329,8 @@ def visible_items(db, sources, exclude):
         item = dict(row)
         if item["source"] not in names:
             continue
-        if is_excluded(item) or any(w in item["title"].lower() for w in skips[item["source"]]):
+        skip = skips.get(item["source"])
+        if is_excluded(item) or (skip and skip.search(item["title"])):
             hidden += 1
             continue
         item["source_name"] = names[item["source"]]
