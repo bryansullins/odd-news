@@ -1,15 +1,17 @@
 # Odd News sources and filters.
 
+[site]
+# Only stories published in the last this-many days are fetched and shown.
+max_age_days = 14
+
 [filter]
 # Stories whose title, summary or link mention any of these words are hidden.
 # Whole-word match, case-insensitive; plurals, possessives and -ism/-ist/-ian
 # forms also match ("Trump" hides "Trump's", "pro-Trump" and "Trumpism",
 # but not "trumpet" or "trumped-up"). Changes apply on the next site rebuild.
-exclude = ["Trump"]
+exclude = ["Trump", "Vance", "RFK", "Stephen Miller", "Elon", "Musk", "Hegseth", "MAGA"]
 
-# Subreddits, fetched via Reddit's official API (needs .env credentials).
-[reddit]
-subreddits = ["NewsOfTheStupid", "NewsOfTheWeird", "offbeat"]
+# News sources: any RSS or Atom feed. Each needs a unique slug, a name and a url.
 
 [[feeds]]
 slug = "mirror"
@@ -23,3 +25,75 @@ url = "https://www.fark.com/fark.rss"
 # Fark's feed covers everything; keep only headlines with these [Tags].
 tags = ["Weird", "Strange", "Stupid", "Dumbass", "Florida", "Asinine",
         "Unlikely", "Fail", "Amusing", "Awkward", "Ironic", "Silly", "Obvious"]
+# Headlines containing any of these phrases (case-insensitive) are hidden: Fark's
+# daily Merriam-Webster pun and posts about Fark itself.
+skip_titles = ["word of the day", "Fark Weird News Quiz", "Farker", "Fark dot com",
+               "headline bingo"]
+
+[[feeds]]
+slug = "upi"
+name = "UPI Odd News"
+url = "https://rss.upi.com/news/odd_news.rss"
+
+[[feeds]]
+slug = "nypost"
+name = "NY Post Weird But True"
+url = "https://nypost.com/weird-but-true/feed/"
+
+[[feeds]]
+slug = "metro"
+name = "Metro Weird"
+url = "https://metro.co.uk/news/weird/feed/"
+
+[[feeds]]
+slug = "dailystar"
+name = "Daily Star Weird"
+url = "https://www.dailystar.co.uk/news/weird-news/?service=rss"
+
+[[feeds]]
+slug = "smokinggun"
+name = "The Smoking Gun"
+url = "https://www.thesmokinggun.com/rss.xml"
+
+[[feeds]]
+slug = "sky"
+name = "Sky News Strange"
+url = "https://feeds.skynews.com/feeds/rss/strange.xml"
+
+[[feeds]]
+slug = "npr"
+name = "NPR"
+url = "https://feeds.npr.org/1146/rss.xml"
+
+# Google News searches: any search can be a feed. "when:7d" keeps results to the
+# last week. Change or add queries to taste.
+[[feeds]]
+slug = "gnews-florida-man"
+name = "Florida Man"
+url = "https://news.google.com/rss/search?q=%22florida+man%22+when:7d&hl=en-US&gl=US&ceid=US:en"
+
+[[feeds]]
+slug = "gnews-bizarre"
+name = "Bizarre, Police Say"
+url = "https://news.google.com/rss/search?q=bizarre+%22police+say%22+when:7d&hl=en-US&gl=US&ceid=US:en"
+
+[[feeds]]
+slug = "gnews-weird"
+name = "News of the Weird"
+url = "https://news.google.com/rss/search?q=%22news+of+the+weird%22+when:7d&hl=en-US&gl=US&ceid=US:en"
+
+# Strange finds and lists (TSA catches, strangest lost-and-found items, odd science)
+[[feeds]]
+slug = "gnews-strange-finds"
+name = "Strange Finds"
+url = "https://news.google.com/rss/search?q=TSA+%22found+in%22+OR+%22discovered+in%22+bag+OR+luggage+OR+carry-on+when:14d&hl=en-US&gl=US&ceid=US:en"
+
+[[feeds]]
+slug = "gnews-strangest-lists"
+name = "Strangest Lists"
+url = "https://news.google.com/rss/search?q=%22strangest+items%22+OR+%22weirdest+items%22+OR+%22oddest+items%22+OR+%22most+unusual+items%22+OR+(%22lost+property%22+OR+%22left+behind%22+OR+%22lost+and+found%22)+(strangest+OR+weirdest+OR+oddest)+when:14d&hl=en-US&gl=US&ceid=US:en"
+
+[[feeds]]
+slug = "improbable"
+name = "Improbable Research"
+url = "https://improbable.com/feed/"
