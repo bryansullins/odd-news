@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-08
+
+### Added
+- Search box on every page: filters the current category as you type, with `AND`, `OR`, `NOT`, `-word`, `"exact phrase"` and `( )` grouping. The search carries over between categories, and counts and "Mark all read" apply to just the matches.
+- Unread tab: every story you haven't read yet, from all sources, with a live count of how many are left. Stories read there stay (dimmed) until you leave the tab.
+- Category tabs: the sidebar groups the sources into Reddit, Fark, UK Tabloids, US News, Florida Man & Crime and Oddities (`[[groups]]` in `sources.toml`), down from one tab per source. Each group tab has its own RSS feed; each source keeps its own page, reached from its stories' source badges.
+- `need_titles` feed option: keeps only that feed's headlines containing one of the given phrases.
+
+### Changed
+- Florida Man only shows stories with "Florida man" in the headline (`need_titles`), and its Google News search looks for the phrase in headlines (`intitle:`) instead of anywhere in an article.
+- The site shows the last 7 days of stories instead of 14 (`[site] max_age_days`). Older stories stay in the database, so raising it brings them back.
+
+### Removed
+- Sky News Strange and NPR sources.
+
 ## [3.1.1] - 2026-12-06
 
 ### Changed

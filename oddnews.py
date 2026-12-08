@@ -92,7 +92,27 @@ def load_sources():
     global MAX_AGE_DAYS, KEEP_DAYS
     MAX_AGE_DAYS = cfg.get("site", {}).get("max_age_days", MAX_AGE_DAYS)
     KEEP_DAYS = cfg.get("site", {}).get("keep_days", KEEP_DAYS)
-    return sources, cfg.get("filter", {}).get("exclude", [])
+    return sources, cfg.get("filter", {}).get("exclude", []), load_groups(cfg, sources)
+
+
+def load_groups(cfg, sources):
+    """The site's category tabs: [[groups]] of sources, in order. A source in no group
+    gets a tab of its own, after the groups."""
+    known = {s["slug"] for s in sources}
+    groups, placed = [], set()
+    for g in cfg.get("groups", []):
+        members = [m for m in g.get("sources", []) if m in known and m not in placed]
+        for m in set(g.get("sources", [])) - known:
+            print(f"Group {g['name']!r}: no source with slug {m!r}; skipped", file=sys.stderr)
+        if members:
+            # a one-source group is just that source's page, under the group's name
+            slug = members[0] if len(members) == 1 else \
+                "g-" + re.sub(r"[^a-z0-9]+", "-", g["name"].lower()).strip("-")
+            groups.append({"slug": slug, "name": g["name"], "sources": members})
+            placed.update(members)
+    groups += [{"slug": s["slug"], "name": s["name"], "sources": [s["slug"]]}
+               for s in sources if s["slug"] not in placed]
+    return groups
 
 
 def exclude_matcher(words):
@@ -321,6 +341,10 @@ def visible_items(db, sources, exclude):
     skips = {s["slug"]: re.compile(r"\b(?:" + "|".join(re.escape(w) for w in s["skip_titles"]) + ")",
                                    re.IGNORECASE)
              for s in sources if s.get("skip_titles")}
+    # per-feed "need_titles": the opposite, keep only headlines with one of these phrases
+    needs = {s["slug"]: re.compile(r"\b(?:" + "|".join(re.escape(w) for w in s["need_titles"]) + r")\b",
+                                   re.IGNORECASE)
+             for s in sources if s.get("need_titles")}
     hidden, shown, seen = 0, [], {}  # dedupe key -> the story shown for it
     is_excluded = exclude_matcher(exclude)
     rows = db.execute("SELECT * FROM items WHERE created_utc >= ? ORDER BY created_utc DESC",
@@ -329,6 +353,9 @@ def visible_items(db, sources, exclude):
         item = dict(row)
         if item["source"] not in names:
             continue
+        need = needs.get(item["source"])
+        if need and not need.search(item["title"]):
+            continue  # off-topic for this feed; not counted as hidden by the word filter
         skip = skips.get(item["source"])
         if is_excluded(item) or (skip and skip.search(item["title"])):
             hidden += 1
@@ -372,26 +399,30 @@ def write_feed(items, slug, name, link, max_items=100):
     ET.ElementTree(rss).write(OUTPUT_DIR / f"{slug}.xml", encoding="utf-8", xml_declaration=True)
 
 
-def build(db, sources, exclude, snapshot=None):
+def build(db, sources, exclude, groups, snapshot=None):
     items, hidden = visible_items(db, sources, exclude)
     OUTPUT_DIR.mkdir(exist_ok=True)
     write_feed(items, "all", "Odd News Aggregator", "http://localhost/")
     for s in sources:
         write_feed([i for i in items if i["source"] == s["slug"]], s["slug"], s["name"], s["url"])
-    index = build_site(items, sources, OUTPUT_DIR, hidden=hidden, exclude=exclude)
+    for g in groups:
+        if len(g["sources"]) > 1:  # a one-source tab already has that source's feed
+            write_feed([i for i in items if i["source"] in g["sources"]], g["slug"],
+                       f"{g['name']} · Odd News Aggregator", "http://localhost/")
+    index = build_site(items, sources, groups, OUTPUT_DIR, hidden=hidden, exclude=exclude)
     print(f"Site: {len(items)} stories, {hidden} hidden by filter -> {index.relative_to(ROOT)}")
     if snapshot:
-        path = build_snapshot(items, sources, Path(snapshot).expanduser().resolve(), hidden)
+        path = build_snapshot(items, sources, groups, Path(snapshot).expanduser().resolve(), hidden)
         print(f"Snapshot: {path} ({path.stat().st_size // 1024} KB)")
 
 
 def run_once(args):
-    sources, exclude = load_sources()
+    sources, exclude, groups = load_sources()
     db = open_db()
     try:
         if not args.no_fetch:
             gather(db, sources)
-        build(db, sources, exclude, args.snapshot)
+        build(db, sources, exclude, groups, args.snapshot)
     finally:
         db.close()
 
