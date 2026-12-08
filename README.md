@@ -110,6 +110,18 @@ launchctl bootout gui/$(id -u)/com.oddnews.refresh         # turn it off
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oddnews.refresh.plist   # turn it back on
 ```
 
+### Always-on server (macOS)
+
+A second launchd job, `~/Library/LaunchAgents/com.oddnews.serve.plist`, keeps the site served at http://localhost:8000/ all the time: it starts at login and launchd restarts it if it stops. It runs `oddnews.py --no-fetch --serve --refresh 0`, so it only serves; the hourly job above does the fetching and rebuilding, and the server picks up each rebuild. Its output goes to `serve.log` in this folder (git-ignored).
+
+```sh
+launchctl kickstart -k gui/$(id -u)/com.oddnews.serve      # restart it
+launchctl bootout gui/$(id -u)/com.oddnews.serve           # turn it off
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oddnews.serve.plist   # turn it back on
+```
+
+Turn it off before running `./oddnews.py --serve` yourself, or use `--port` to pick another port.
+
 ### Sharing a snapshot
 
 `--snapshot FILE` saves the whole site as one HTML file, with the styles and logo built in. Send it to anyone: they double-click it to open it in their browser, with nothing to install, and the category sidebar, counts and read tracking still work. Thumbnails load from the news sites, so they need an internet connection. It's a frozen copy, so make a new one to share newer stories. Fonts load from Google when online and fall back to a built-in serif otherwise.
