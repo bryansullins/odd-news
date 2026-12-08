@@ -2,7 +2,7 @@
 
 [site]
 # Only stories published in the last this-many days are fetched and shown.
-max_age_days = 14
+max_age_days = 7
 # Stories older than this many days are permanently deleted from the database.
 keep_days = 60
 
@@ -21,6 +21,34 @@ exclude = ["Trump", "Vance", "RFK", "Stephen Miller", "Elon", "Musk", "Hegseth",
 [reddit_sheet]
 subreddits = ["NewsOfTheStupid", "NewsOfTheWeird", "offbeat"]
 timezone = "America/Los_Angeles"  # IFTTT writes dates in your IFTTT account's time zone
+
+# The site's category tabs, in order: each groups sources (by slug) into one tab.
+# Reddit's slugs are "r-" plus the subreddit in lowercase. A source in no group
+# gets a tab of its own after these. Each source still has its own page, reached
+# from the source badge on its stories.
+[[groups]]
+name = "Reddit"
+sources = ["r-newsofthestupid", "r-newsoftheweird", "r-offbeat"]
+
+[[groups]]
+name = "Fark"
+sources = ["fark"]
+
+[[groups]]
+name = "UK Tabloids"
+sources = ["mirror", "metro", "dailystar"]
+
+[[groups]]
+name = "US News"
+sources = ["upi", "nypost", "smokinggun"]
+
+[[groups]]
+name = "Florida Man & Crime"
+sources = ["gnews-florida-man", "gnews-bizarre"]
+
+[[groups]]
+name = "Oddities"
+sources = ["gnews-weird", "gnews-strange-finds", "gnews-strangest-lists", "improbable"]
 
 # News sources: any RSS or Atom feed. Each needs a unique slug, a name and a url.
 
@@ -73,22 +101,14 @@ slug = "smokinggun"
 name = "The Smoking Gun"
 url = "https://www.thesmokinggun.com/rss.xml"
 
-[[feeds]]
-slug = "sky"
-name = "Sky News Strange"
-url = "https://feeds.skynews.com/feeds/rss/strange.xml"
-
-[[feeds]]
-slug = "npr"
-name = "NPR"
-url = "https://feeds.npr.org/1146/rss.xml"
-
 # Google News searches: any search can be a feed. "when:7d" keeps results to the
 # last week. Change or add queries to taste.
 [[feeds]]
 slug = "gnews-florida-man"
 name = "Florida Man"
-url = "https://news.google.com/rss/search?q=%22florida+man%22+when:7d&hl=en-US&gl=US&ceid=US:en"
+url = "https://news.google.com/rss/search?q=intitle:%22florida+man%22+when:7d&hl=en-US&gl=US&ceid=US:en"
+# only stories with "Florida man" in the headline, not every article that mentions one
+need_titles = ["florida man"]
 
 [[feeds]]
 slug = "gnews-bizarre"

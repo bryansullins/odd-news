@@ -15,17 +15,19 @@ Sources are set in `sources.toml`. All are public RSS feeds, so no accounts or A
 | Metro Weird | https://metro.co.uk/news/weird/feed/ |
 | Daily Star Weird | https://www.dailystar.co.uk/news/weird-news/?service=rss |
 | The Smoking Gun | https://www.thesmokinggun.com/rss.xml |
-| Sky News Strange | https://feeds.skynews.com/feeds/rss/strange.xml |
-| NPR | https://feeds.npr.org/1146/rss.xml |
 | Florida Man, Bizarre Police Say, News of the Weird | Google News searches (see below) |
 | Strange Finds, Strangest Lists | Google News searches for TSA/airport finds and "strangest items" or lost-and-found lists |
 | Improbable Research | https://improbable.com/feed/ (the Ig Nobel Prize folks) |
 
 To add any RSS or Atom feed, add a `[[feeds]]` block with a `slug`, `name` and `url`. A feed can also have an optional `tags` list, which keeps only headlines ending in one of those `[Tags]`. A feed that fails is reported and skipped; the others still update.
 
+### Category tabs
+
+Sources are grouped into category tabs by `[[groups]]` in `sources.toml`, each with a `name` and a list of source `sources` slugs (Reddit's are `r-` plus the subreddit in lowercase). The tabs, in order, are Reddit (the three subreddits), Fark, UK Tabloids (Mirror, Metro, Daily Star), US News (UPI, NY Post Weird, The Smoking Gun), Florida Man & Crime (Florida Man, Bizarre Police Say) and Oddities (News of the Weird, Strange Finds, Strangest Lists, Improbable Research). A group tab mixes its sources newest-first and has its own RSS feed (`g-<name>.xml`). A source left out of every group gets a tab of its own after the groups, and a group with one source is just that source's page. Every source still has its own page: click the source badge on a story to see only that source, with a link back to its whole group. A group naming a slug that doesn't exist is reported and skipped.
+
 ### Google News searches
 
-Any Google News search works as a feed: `https://news.google.com/rss/search?q=<terms>&hl=en-US&gl=US&ceid=US:en`. Add `when:7d` to the terms to keep results to the last week, and `site:example.com` to search one outlet. Use `intitle:word` to require a word in the headline. Avoid `-word` exclusions: Google News collapses the results to almost nothing, so filter with `skip_titles` instead. The included searches are `"florida man"`, `bizarre "police say"`, `"news of the weird"`, TSA `"found in"` a bag or carry-on (Strange Finds), and `"strangest items"`/`"weirdest items"` or lost-and-found lists (Strangest Lists). The two low-volume list searches look back 14 days; the rest 7. For these feeds, the publisher's name is moved from the end of the title to the author spot. Searches aren't curated, so they bring in some ordinary or grim news along with the weird stuff.
+Any Google News search works as a feed: `https://news.google.com/rss/search?q=<terms>&hl=en-US&gl=US&ceid=US:en`. Add `when:7d` to the terms to keep results to the last week, and `site:example.com` to search one outlet. Use `intitle:word` to require a word in the headline. Avoid `-word` exclusions: Google News collapses the results to almost nothing, so filter with `skip_titles` instead. The included searches are `intitle:"florida man"` (headlines only), `bizarre "police say"`, `"news of the weird"`, TSA `"found in"` a bag or carry-on (Strange Finds), and `"strangest items"`/`"weirdest items"` or lost-and-found lists (Strangest Lists). The two low-volume list searches look back 14 days; the rest 7. For these feeds, the publisher's name is moved from the end of the title to the author spot. Searches aren't curated, so they bring in some ordinary or grim news along with the weird stuff.
 
 Stories are always deduplicated: the same headline, or the same story link (ignoring `www.`, `http`/`https` and tracking tags like `utm_`), is shown only once, from whichever source had it first. This matters most with overlapping searches.
 
@@ -33,7 +35,7 @@ Stories are always deduplicated: the same headline, or the same story link (igno
 
 Reddit no longer grants API access to personal projects and is shutting down its RSS feeds, so Reddit posts arrive through IFTTT instead: an applet adds a row to a Google Sheet for each new post in r/NewsOfTheStupid, r/NewsOfTheWeird and r/offbeat, and the sheet is published to the web as CSV (File → Share → Publish to web). Each hourly refresh downloads it once.
 
-- Each subreddit in `[reddit_sheet] subreddits` gets its own tab, listed first. The sheet's columns are date, author, title, link, post text, subreddit and permalink, in IFTTT's order; dates are read in `[reddit_sheet] timezone` (your IFTTT account's time zone).
+- Each subreddit in `[reddit_sheet] subreddits` becomes a source, grouped into the Reddit tab. The sheet's columns are date, author, title, link, post text, subreddit and permalink, in IFTTT's order; dates are read in `[reddit_sheet] timezone` (your IFTTT account's time zone).
 - The published link goes in `sources.local.toml`, which git ignores, so it stays out of the public repo:
   ```toml
   [reddit_sheet]
@@ -41,11 +43,11 @@ Reddit no longer grants API access to personal projects and is shutting down its
   ```
   Without it, the Reddit tabs are skipped.
 - Thumbnails come from the linked article's preview image (or the image itself for i.redd.it links). Each story links to the article, with the Reddit thread as its comments link.
-- IFTTT starts a new spreadsheet when one reaches 2,000 rows, which would stop the published link updating. Only the last two weeks are used, so clearing old rows now and then avoids that.
+- IFTTT starts a new spreadsheet when one reaches 2,000 rows, which would stop the published link updating. Only the last week is used, so clearing old rows now and then avoids that.
 
 ## Story age
 
-Only stories published in the last 14 days are fetched and shown, read or not (`[site] max_age_days` in `sources.toml`). Older stories stay in the database, so raising the limit brings them back, until they're older than `[site] keep_days` (60): those are permanently deleted on each fetch.
+Only stories published in the last 7 days are fetched and shown, read or not (`[site] max_age_days` in `sources.toml`). Older stories stay in the database, so raising the limit brings them back, until they're older than `[site] keep_days` (60): those are permanently deleted on each fetch.
 
 ## Filtering
 
@@ -53,6 +55,7 @@ Only stories published in the last 14 days are fetched and shown, read or not (`
 
 - Matching ignores case and works on whole words. Plurals, possessives and -ism/-ist/-ian forms also match: "Trump" hides "Trump's", "pro-Trump" and "Trumpism", but not "trumpet" or "trumped-up".
 - Hidden stories stay in the database, so editing the list takes effect on the next site rebuild, both ways.
+- A feed can also have `need_titles`: phrases a headline must contain (any one of them, whole words, case-insensitive), with everything else from that feed left out. Florida Man uses it to keep only stories with "Florida man" in the headline, not every article that mentions one; its Google search also uses `intitle:` to fetch those in the first place.
 - A feed can also have `skip_titles`: phrases that hide that feed's own filler when they appear in a headline (case-insensitive, matched at the start of a word, so "Mets" doesn't hide "helmets"). NY Post Weird uses it to drop sports, diet and recipe stories. Fark uses it to drop the daily Merriam-Webster word of the day and posts about Fark itself (the Weird News Quiz, headline bingo, "Farker" shout-outs).
 - The All page shows how many stories are currently hidden.
 
@@ -60,11 +63,20 @@ Only stories published in the last 14 days are fetched and shown, read or not (`
 
 All output goes to `output/`:
 
-- An All page with every source merged newest-first, plus one page per source. Categories are in a sidebar with the number of stories in each (a swipeable row at the top on narrow screens). The count also shows your reading progress: `25` means none read, `3/25` means 3 of 25 read, and a greyed-out `✓ 25` means the whole category is read. A shared `ids.js` file lists every category's stories so each page can show progress for all of them. Each story shows a source badge, tag, author, age, link, a short summary, thumbnail and comment count where the source provides them. Thumbnails are linked from the news sites, not downloaded or copied. When a feed has no separate image or summary, they're taken from the story's content. Fark's feed has no images, so each new Fark story's preview image is looked up on its Fark comments page (a few at a time, once per story; Fark's image links expire after about a week and are looked up again when they do). Google News feeds don't include images.
-- RSS feeds: `all.xml` plus one per source. These have the filter applied too.
+- An All page with every source merged newest-first, an Unread page, a page per category tab (see [Category tabs](#category-tabs)) and one per source. Categories are in a sidebar with the number of stories in each (a swipeable row at the top on narrow screens). The count also shows your reading progress: `25` means none read, `3/25` means 3 of 25 read, and a greyed-out `✓ 25` means the whole category is read. A shared `ids.js` file lists every category's stories so each page can show progress for all of them. Each story shows a source badge, tag, author, age, link, a short summary, thumbnail and comment count where the source provides them. Thumbnails are linked from the news sites, not downloaded or copied. When a feed has no separate image or summary, they're taken from the story's content. Fark's feed has no images, so each new Fark story's preview image is looked up on its Fark comments page (a few at a time, once per story; Fark's image links expire after about a week and are looked up again when they do). Google News feeds don't include images.
+- RSS feeds: `all.xml` plus one per source and one per category tab. These have the filter applied too.
 - The site uses The Liquored Up Low Down's look: black and white, the podcast logo (`assets/luld-logo.png`) in the header, and condensed Didone display type (Oranienbaum from Google Fonts, falling back to Bodoni/Didot offline). Thumbnails are grayscale until hovered.
+- **Search:** the box at the top of each page filters that page's stories as you type, matching headlines, summaries, sources, tags, authors and sites. Each word matches the start of a word, so `man` finds "manhunt" but not "woman". The search stays in place as you switch categories, so switch to All to search everything; Esc clears it. Counts and "Mark all read" apply to just the matching stories. It understands:
+  - `florida man`: stories with both words (same as `florida AND man`)
+  - `gator OR alligator`: either word
+  - `florida NOT man` or `florida -man`: leave out stories with a word
+  - `"florida man"`: the exact phrase
+  - `(gator OR alligator) -florida`: brackets to group
+
+  `AND`, `OR` and `NOT` only count in capitals, so a lowercase "not" is searched for as a word. `AND` binds tighter than `OR`, so `florida OR texas -woman` means Florida stories, plus Texas ones without "woman".
+- **Unread tab:** the second category, under All, lists every story you haven't read yet, from all sources, and its count is how many are left. A story you read there is dimmed but stays until you leave the tab, so a misclick can be undone. When everything is read it shows "All caught up."
 - **NEW! label:** unread stories that reached the site since your last visit get a green "NEW!". A visit is a browser tab session, so moving between pages keeps the labels; your first visit labels the last 24 hours. The label goes away once a story is read.
-- **Read tracking:** each story has a "Mark read" button, and opening a story's headline checks it off too. Read stories are dimmed and struck through; "Hide read" hides them and "Mark all read" checks off everything on the current page. "Mark all read" is at both the top and the bottom of each page, next to a "Back to top" button, so there's no need to scroll back up. Read status is saved in your browser (localStorage) by story ID, so it survives refreshes and rebuilds for as long as a story is in the two-week window. A deduplicated story stays read whichever source's copy is shown. It's per browser and per device, and per way of opening the site: `http://localhost:8000/` and the `output/index.html` file keep separate lists, so open it the same way each time. It works in snapshots too.
+- **Read tracking:** each story has a "Mark read" button, and opening a story's headline checks it off too. Read stories are dimmed and struck through; "Hide read" hides them and "Mark all read" checks off everything on the current page. "Mark all read" is at both the top and the bottom of each page, next to a "Back to top" button, so there's no need to scroll back up. Read status is saved in your browser (localStorage) by story ID, so it survives refreshes and rebuilds for as long as a story is in the one-week window. A deduplicated story stays read whichever source's copy is shown. It's per browser and per device, and per way of opening the site: `http://localhost:8000/` and the `output/index.html` file keep separate lists, so open it the same way each time. It works in snapshots too.
 - It follows your system's light/dark mode (the logo inverts in dark mode) and works at phone widths.
 - Only `http`/`https` links and images from sources are used; anything else (e.g. `javascript:`) is dropped, and a story with no usable link shows as a plain title.
 
@@ -90,7 +102,7 @@ If a scheduled refresh fails while serving (for example, a typo in `sources.toml
 
 ### Automatic hourly refresh (macOS)
 
-A launchd job, `~/Library/LaunchAgents/com.oddnews.refresh.plist`, runs `oddnews.py --snapshot ~/Desktop/odd-news.html` every hour while the Mac is on (and once when you log in). It rebuilds `output/` and the Desktop snapshot. Output goes to `refresh.log` in this folder. Feeds only hold their latest stories (Fark's about a day's worth), so frequent runs are what fill the two-week window.
+A launchd job, `~/Library/LaunchAgents/com.oddnews.refresh.plist`, runs `oddnews.py --snapshot ~/Desktop/odd-news.html` every hour while the Mac is on (and once when you log in). It rebuilds `output/` and the Desktop snapshot. Output goes to `refresh.log` in this folder. Feeds only hold their latest stories (Fark's about a day's worth), so frequent runs are what fill the one-week window.
 
 ```sh
 launchctl kickstart gui/$(id -u)/com.oddnews.refresh       # run it now
