@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 import feedparser
 
-from site_builder import build_site, build_snapshot, safe_url
+from site_builder import SITE_NAME, SITE_TITLE, build_site, build_snapshot, safe_url
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = ROOT / "oddnews.db"
@@ -243,9 +243,20 @@ def fetch_sheet(source, now, cache={}):
     tz = ZoneInfo(source["timezone"])
     want = source["name"].lower()  # "r/newsofthestupid"
     for row in cache[url]:
-        if len(row) < 7 or row[5].strip().strip("/").lower() != want:
+        row = [c.strip() for c in row]
+        if len(row) < 3:
             continue
-        posted, author, title, link, text, _, permalink = (c.strip() for c in row[:7])
+        # IFTTT's column order depends on how the applet was set up, so find the
+        # subreddit, permalink and article link by their content, not their position.
+        subs = [c for c in row[3:] if re.fullmatch(r"/?r/\w+/?", c)]
+        if not subs or subs[0].strip("/").lower() != want:
+            continue
+        posted, author, title = row[:3]
+        urls = [c for c in row[3:] if c.startswith("http")]
+        reddit = [u for u in urls if "/comments/" in u and "reddit.com" in urlparse(u).netloc]
+        permalink = reddit[-1] if reddit else ""
+        link = next((u for u in urls if u not in reddit), permalink)
+        text = next((c for c in row[3:] if c and c not in urls and c not in subs), "")
         try:
             created = datetime.strptime(posted, "%B %d, %Y at %I:%M%p").replace(tzinfo=tz).timestamp()
         except ValueError:
@@ -384,7 +395,7 @@ def write_feed(items, slug, name, link, max_items=100):
     channel = ET.SubElement(rss, "channel")
     ET.SubElement(channel, "title").text = name
     ET.SubElement(channel, "link").text = link
-    ET.SubElement(channel, "description").text = f"{name} via Odd News Aggregator"
+    ET.SubElement(channel, "description").text = f"{name} via {SITE_NAME}"
     for it in items[:max_items]:
         node = ET.SubElement(channel, "item")
         ET.SubElement(node, "title").text = it["title"]
@@ -402,13 +413,13 @@ def write_feed(items, slug, name, link, max_items=100):
 def build(db, sources, exclude, groups, snapshot=None):
     items, hidden = visible_items(db, sources, exclude)
     OUTPUT_DIR.mkdir(exist_ok=True)
-    write_feed(items, "all", "Odd News Aggregator", "http://localhost/")
+    write_feed(items, "all", SITE_TITLE, "http://localhost/")
     for s in sources:
         write_feed([i for i in items if i["source"] == s["slug"]], s["slug"], s["name"], s["url"])
     for g in groups:
         if len(g["sources"]) > 1:  # a one-source tab already has that source's feed
             write_feed([i for i in items if i["source"] in g["sources"]], g["slug"],
-                       f"{g['name']} · Odd News Aggregator", "http://localhost/")
+                       f"{g['name']} · {SITE_NAME}", "http://localhost/")
     index = build_site(items, sources, groups, OUTPUT_DIR, hidden=hidden, exclude=exclude)
     print(f"Site: {len(items)} stories, {hidden} hidden by filter -> {index.relative_to(ROOT)}")
     if snapshot:

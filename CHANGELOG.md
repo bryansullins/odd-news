@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - 2026-12-10
+
+### Added
+- "Maybe" (dark yellow) and "Yes!" (green, the NEW! color) buttons on every story, with Maybe and Yes! tabs listing the stories picked for each.
+- FINAL tab: every Maybe and Yes! story together, ranked by you. Drag a story or use its ▲/▼ buttons to move it; each shows its rank, and the ranking is saved in the browser. New picks join at the bottom, Yes! ahead of Maybe.
+
+### Changed
+- The "Mark read" button is bright red.
+- The site is retitled "THE LULDINATOR: THE CRAZY NEWS AGGREGATOR": "THE LULDINATOR" in the header with "THE CRAZY NEWS AGGREGATOR" under it, in browser tab titles and in the RSS feeds.
+- Unread moved out of the sidebar into a row of decision steps under the search bar, Unread → Maybe → Yes! → FINAL, left to right on every page.
+
+## [3.2.2] - 2026-12-10
+
+### Fixed
+- Reddit posts from the IFTTT sheet were skipped after the applet was rebuilt with a different column order: only rows in the old layout showed up. The subreddit, permalink and article link are now found by their content, so any column order after date, author and title works.
+
 ## [3.2.1] - 2026-12-08
 
 ### Changed
