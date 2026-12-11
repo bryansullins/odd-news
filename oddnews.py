@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 import feedparser
 
-from site_builder import build_site, build_snapshot, safe_url
+from site_builder import SITE_NAME, SITE_TITLE, build_site, build_snapshot, safe_url
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = ROOT / "oddnews.db"
@@ -395,7 +395,7 @@ def write_feed(items, slug, name, link, max_items=100):
     channel = ET.SubElement(rss, "channel")
     ET.SubElement(channel, "title").text = name
     ET.SubElement(channel, "link").text = link
-    ET.SubElement(channel, "description").text = f"{name} via Odd News Aggregator"
+    ET.SubElement(channel, "description").text = f"{name} via {SITE_NAME}"
     for it in items[:max_items]:
         node = ET.SubElement(channel, "item")
         ET.SubElement(node, "title").text = it["title"]
@@ -413,13 +413,13 @@ def write_feed(items, slug, name, link, max_items=100):
 def build(db, sources, exclude, groups, snapshot=None):
     items, hidden = visible_items(db, sources, exclude)
     OUTPUT_DIR.mkdir(exist_ok=True)
-    write_feed(items, "all", "Odd News Aggregator", "http://localhost/")
+    write_feed(items, "all", SITE_TITLE, "http://localhost/")
     for s in sources:
         write_feed([i for i in items if i["source"] == s["slug"]], s["slug"], s["name"], s["url"])
     for g in groups:
         if len(g["sources"]) > 1:  # a one-source tab already has that source's feed
             write_feed([i for i in items if i["source"] in g["sources"]], g["slug"],
-                       f"{g['name']} · Odd News Aggregator", "http://localhost/")
+                       f"{g['name']} · {SITE_NAME}", "http://localhost/")
     index = build_site(items, sources, groups, OUTPUT_DIR, hidden=hidden, exclude=exclude)
     print(f"Site: {len(items)} stories, {hidden} hidden by filter -> {index.relative_to(ROOT)}")
     if snapshot:
