@@ -59,7 +59,7 @@ nav a:hover { background: var(--border); }
 nav a.active { background: var(--strong); color: var(--on-strong); }
 nav a.done:not(.active) { color: var(--muted); border-color: var(--border); }
 nav a.done .count::before { content: "\\2713  "; }
-/* the decision steps under the search bar: Unread -> Maybe -> Yes! -> FINAL */
+/* the decision steps under the search bar: Unread -> Maybe! -> Yes! -> FINAL, then No! */
 .steps { display: flex; align-items: stretch; gap: 6px; margin: 0 0 14px; }
 .steps a {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -75,11 +75,26 @@ nav a.done .count::before { content: "\\2713  "; }
 .steps a.active { background: var(--strong); color: var(--on-strong); border-color: var(--strong); }
 .steps a.active[data-slug="maybe"] { background: var(--maybe); border-color: var(--maybe); color: var(--btn-text); }
 .steps a.active[data-slug="yes"] { background: var(--new); border-color: var(--new); color: var(--btn-text); }
+.steps a.active[data-slug="no"] { background: var(--red); border-color: var(--red); color: var(--btn-text); }
+.steps a[data-slug="no"] { flex: .6; margin-left: 14px; }
+.keys { margin: -8px 0 12px; font-size: .75rem; color: var(--muted); text-align: right; }
+.keys kbd { font: 600 .72rem/1 -apple-system, BlinkMacSystemFont, sans-serif; border: 1px solid var(--border);
+  border-radius: 2px; padding: 1px 4px; color: var(--text); }
+/* the story the N/M/Y keys act on */
+.post.current { border-color: var(--strong); box-shadow: inset 4px 0 0 var(--strong); }
+/* bulk No!, only where there's something undecided; Copy all Stories, only on FINAL */
+body.pick-tab .norest, body.pick-tab .markall { display: none; }
+#export, #exportmsg { display: none; }
+body.pick-final #export { display: inline-block; }
+body.pick-final #exportmsg:not(:empty) { display: block; }
+#exportmsg { flex-basis: 100%; text-align: center; font-size: .8rem; color: var(--muted); }
+.bottom { flex-wrap: wrap; }
 .steps a.done:not(.active) { color: var(--muted); border-color: var(--border); }
 .steps a.done .count::before { content: "\\2713  "; }
 @media (max-width: 520px) {
   .steps { gap: 4px; }
-  .steps .arrow { display: none; }
+  .steps .arrow, .keys { display: none; }
+  .steps a[data-slug="no"] { margin-left: 0; }
   .steps a { padding: 6px 4px; font-size: .85rem; gap: 5px; }
 }
 nav .count { font: 600 .8rem/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -90,7 +105,7 @@ nav .count { font: 600 .8rem/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sa
 }
 .info a { color: var(--text); }
 .info .tools { margin-left: auto; display: flex; gap: 6px; }
-button.tool, .readbtn, .pickbtn {
+button.tool, .pickbtn {
   font: 400 .8rem/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; cursor: pointer;
   background: none; color: var(--text); border: 1px solid var(--strong); border-radius: 2px;
   padding: 0 9px;
@@ -131,20 +146,22 @@ button.tool[aria-pressed="true"] { background: var(--strong); color: var(--on-st
 .domain a { color: inherit; }
 .body { margin: 6px 0 0; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
 .stats { margin-top: 8px; display: flex; align-items: center; gap: 14px; font-size: .8rem; color: var(--muted); }
-/* story buttons: bright red Mark read, dark yellow Maybe, Yes! in the NEW! green;
+/* decision buttons: bright red No!, dark yellow Maybe!, Yes! in the NEW! green;
    a ring and a check mark show which are on */
 :root { --red: #e60000; --maybe: #b8860b; --btn-text: #ffffff; }
 @media (prefers-color-scheme: dark) { :root { --red: #ff3b30; --maybe: #d4a017; --btn-text: #000000; } }
-.readbtn, .pickbtn { font-weight: 600; color: var(--btn-text); }
-.readbtn { margin-left: auto; background: var(--red); border-color: var(--red); }
+.pickbtn { font-weight: 600; color: var(--btn-text); }
+.nobtn { margin-left: auto; background: var(--red); border-color: var(--red); }
 .maybebtn { background: var(--maybe); border-color: var(--maybe); }
 .yesbtn { background: var(--new); border-color: var(--new); }
-.readbtn:hover, .pickbtn:hover { filter: brightness(1.15); }
-.readbtn[aria-pressed="true"], .pickbtn[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
-.stats .readbtn ~ .pickbtn { margin-left: -6px; }
-/* Maybe, Yes! and FINAL tabs: only the stories picked for them. FINAL is ranked:
-   drag a story, or use its arrows */
+.pickbtn:hover { filter: brightness(1.15); }
+.pickbtn[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
+.stats .pickbtn + .pickbtn { margin-left: -6px; }
+/* Maybe!, Yes! and FINAL tabs: only the stories picked for them. FINAL is ranked:
+   drag a story, or use its arrows. Every pick is read, but isn't dimmed there. */
 .post.notpicked { display: none; }
+body.pick-tab .post.read .content > :not(.stats), body.pick-tab .post.read .thumb { opacity: 1; }
+body.pick-tab .post.read h2 a { text-decoration: none; }
 .rank, .rankbtns { display: none; }
 body.pick-final .rank { display: inline; font: 800 1.1rem/1 Georgia, serif; color: var(--text); }
 body.pick-final .rankbtns { display: inline-flex; gap: 4px; }
@@ -221,17 +238,19 @@ if (!since) {
   store.set(VISIT_KEY, now);
 }
 const ids = p => JSON.parse(p.dataset.ids);
-// Maybe / Yes! picks, by story id; a story is one or the other (or neither)
-const PICK_KEY = "oddnews-picks", PICK_TABS = ["maybe", "yes", "final"];
+// No! / Maybe! / Yes! decisions, by story id: at most one each. Deciding marks a story
+// read; taking the decision off marks it unread again.
+const PICK_KEY = "oddnews-picks", PICK_TABS = ["maybe", "yes", "final", "no"];
 const picks = store.get(PICK_KEY, {});
 const savePicks = () => store.set(PICK_KEY, picks);
 const pickOf = p => ids(p).map(i => picks[i]).find(Boolean) || "";
 const setPick = (p, v) => ids(p).forEach(i => v ? picks[i] = v : delete picks[i]);
 const groupPick = g => g.map(i => picks[i]).find(Boolean) || "";
 const pickTab = () => PICK_TABS.find(k => document.body.classList.contains("pick-" + k)) || "";
-const fits = (v, tab) => tab === "final" ? !!v : v === tab;
+const kept = v => v === "maybe" || v === "yes";  // No! stays out of FINAL
+const fits = (v, tab) => tab === "final" ? kept(v) : v === tab;
 // FINAL: every pick in your ranked order (saved by story id); other tabs keep the
-// page's order. New picks join at the bottom, Yes! ahead of Maybe.
+// page's order. New picks join at the bottom, Yes! ahead of Maybe!.
 const RANK_KEY = "oddnews-rank";
 let rank = store.get(RANK_KEY, []);
 const ORDER = [...document.querySelectorAll(".post")];
@@ -241,12 +260,12 @@ function arrange(list) {
   list.forEach(p => p.parentNode.insertBefore(p, end && end.parentNode === p.parentNode ? end : null));
 }
 function rankPosts() {
-  const picked = ORDER.filter(p => pickOf(p))
+  const picked = ORDER.filter(p => kept(pickOf(p)))
     .map((p, n) => [rankOf(p), pickOf(p) === "yes" ? 0 : 1, n, p])
     .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map(x => x[3]);
   rank = picked.map(p => ids(p)[0]);
   store.set(RANK_KEY, rank);
-  arrange([...picked, ...ORDER.filter(p => !pickOf(p))]);
+  arrange([...picked, ...ORDER.filter(p => !kept(pickOf(p)))]);
 }
 function moveTo(p, to) {  // put story p at rank position `to` (0 = top)
   const from = rankOf(p);
@@ -290,18 +309,16 @@ const mark = (p, on) => ids(p).forEach(i => on ? read.add(i) : read.delete(i));
 function paint() {
   const tab = pickTab();
   document.querySelectorAll(".post").forEach(p => {
-    const r = isRead(p), b = p.querySelector(".readbtn"), v = pickOf(p);
+    const r = isRead(p), v = pickOf(p);
     p.classList.toggle("read", r);
     p.classList.toggle("new", !r && Number(p.dataset.fetched) > since);
     p.classList.toggle("notpicked", !!tab && !fits(v, tab));
-    const final = tab === "final" && !!v, n = final ? rankOf(p) : Infinity;
+    const final = tab === "final" && kept(v), n = final ? rankOf(p) : Infinity;
     p.draggable = final;
     p.querySelector(".rank").textContent = n < Infinity ? `#${n + 1}` : "";
     p.querySelectorAll(".rankbtns button").forEach(b => {
       b.disabled = n === Infinity || (b.dataset.move < 0 ? n === 0 : n === rank.length - 1);
     });
-    b.textContent = r ? "\u2713 Read" : "Mark read";
-    b.setAttribute("aria-pressed", r);
     p.querySelectorAll(".pickbtn").forEach(pb => {
       const on = pb.dataset.pick === v;
       pb.textContent = (on ? "\u2713 " : "") + pb.dataset.label;
@@ -346,8 +363,8 @@ function paint() {
     msg.hidden = !document.querySelector(".post") || shown().length > 0;
     const tab = pickTab();
     msg.textContent = q ? `No stories match “${q}”.`
-      : tab === "final" ? "Nothing marked Maybe or Yes! yet."
-      : tab ? `Nothing marked ${tab === "yes" ? "Yes!" : "Maybe"} yet.`
+      : tab === "final" ? "Nothing marked Maybe! or Yes! yet."
+      : tab ? `Nothing marked ${{yes: "Yes!", maybe: "Maybe!", no: "No!"}[tab]} yet.`
       : document.body.classList.contains("unread-tab") ? "All caught up." : "No stories.";
   }
 }
@@ -433,27 +450,114 @@ function setHide(on) {
   if (b) b.setAttribute("aria-pressed", on);
   store.set(HIDE_KEY, on);
 }
-function onClick(e) {
-  const btn = e.target.closest(".readbtn");
-  if (btn) {
-    const p = btn.closest(".post");
-    mark(p, !isRead(p));
-    save(); paint(); return;
+// decide: v is "no", "maybe" or "yes"; the decision a story already has toggles off
+// (and marks it unread again)
+function decide(p, v) {
+  v = pickOf(p) === v ? "" : v;
+  setPick(p, v); mark(p, !!v);
+  savePicks(); save();
+  if (pickTab() === "final") rankPosts();
+  paint();
+}
+// keyboard: N / M / Y decide the current story (outlined) and move to the next
+// undecided one; J / K move down and up
+let current = null;
+const onScreen = () => shown().filter(p => getComputedStyle(p).display !== "none");
+function setCurrent(p, scroll = true) {
+  if (current) current.classList.remove("current");
+  current = p || null;
+  if (!current) return;
+  current.classList.add("current");
+  if (scroll) {
+    const r = current.getBoundingClientRect();
+    if (r.top < 60 || r.bottom > innerHeight) current.scrollIntoView({block: "center", behavior: "smooth"});
   }
+}
+function nextUndecided(from) {
+  const list = onScreen(), i = list.indexOf(from);
+  return list.slice(i + 1).find(p => !pickOf(p)) || list.find(p => !pickOf(p) && p !== from)
+    || list[i + 1] || null;
+}
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
+  const key = e.key.toLowerCase(), pick = {n: "no", m: "maybe", y: "yes"}[key];
+  if (!pick && key !== "j" && key !== "k") return;
+  const list = onScreen();
+  if (!list.length) return;
+  if (!current || !list.includes(current)) {
+    setCurrent(list.find(p => !pickOf(p)) || list[0]);
+    if (!pick) return;
+  }
+  e.preventDefault();
+  if (pick) {
+    const p = current, was = pickOf(p);
+    decide(p, pick);
+    // moved on only when a decision was made, not taken off
+    if (pickOf(p) && !was) setCurrent(nextUndecided(p)); else setCurrent(onScreen().includes(p) ? p : nextUndecided(p));
+  } else {
+    const i = list.indexOf(current) + (key === "j" ? 1 : -1);
+    if (list[i]) setCurrent(list[i]);
+  }
+});
+// FINAL copy: every FINAL story, in rank order, as headline links on the clipboard.
+// Pasting into an email or doc gives clickable headlines; plain text gets each headline
+// with its link under it.
+function copyFinal() {
+  const list = ORDER.filter(p => kept(pickOf(p))).sort((a, b) => rankOf(a) - rankOf(b));
+  const msg = document.getElementById("exportmsg");
+  const say = t => { if (msg) msg.textContent = t; };
+  if (!list.length) return say("Nothing in FINAL to copy.");
+  const esc = t => t.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  const links = list.map(p => {
+    const a = p.querySelector("h2 a"), title = p.querySelector("h2").textContent.trim();
+    return {title, href: a ? a.href : ""};
+  });
+  const html = "<ol>" + links.map(l => l.href ? `<li><a href="${esc(l.href)}">${esc(l.title)}</a></li>`
+    : `<li>${esc(l.title)}</li>`).join("") + "</ol>";
+  const text = links.map(l => l.href ? `${l.title}\\n${l.href}` : l.title).join("\\n\\n");
+  const n = `${list.length} ${list.length === 1 ? "story" : "stories"}`;
+  const ok = () => say(`Copied ${n} to the clipboard.`);
+  // older way, for pages opened as a file, where the clipboard API isn't available
+  const fallback = () => {
+    const onCopy = e => { e.clipboardData.setData("text/html", html);
+      e.clipboardData.setData("text/plain", text); e.preventDefault(); };
+    document.addEventListener("copy", onCopy, {once: true});
+    const worked = document.execCommand("copy");
+    document.removeEventListener("copy", onCopy);
+    worked ? ok() : say("Couldn't copy: your browser blocked the clipboard.");
+  };
+  try {
+    navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([html], {type: "text/html"}),
+      "text/plain": new Blob([text], {type: "text/plain"})})]).then(ok, fallback);
+  } catch { fallback(); }
+}
+function onClick(e) {
   const pb = e.target.closest(".pickbtn");
-  if (pb) {  // clicking the pick a story already has takes it off
+  if (pb) {
     const p = pb.closest(".post");
-    setPick(p, pickOf(p) === pb.dataset.pick ? "" : pb.dataset.pick);
-    savePicks();
-    if (pickTab() === "final") rankPosts();
-    paint(); return;
+    decide(p, pb.dataset.pick);
+    setCurrent(p, false);
+    return;
   }
   const rb = e.target.closest(".rankbtns button");
   if (rb) { const p = rb.closest(".post"); moveTo(p, rankOf(p) + Number(rb.dataset.move)); return; }
-  const link = e.target.closest(".post h2 a");  // opening a story checks it off
-  if (link) { mark(link.closest(".post"), true); save(); setTimeout(paint, 400); return; }
   if (e.target.id === "hideread") setHide(!document.body.classList.contains("hide-read"));
-  if (e.target.closest(".markall")) { shown().forEach(p => mark(p, true)); save(); paint(); }
+  if (e.target.id === "export") copyFinal();
+  if (e.target.closest(".markall")) {  // read, without a decision: they leave Unread
+    const rest = onScreen().filter(p => !isRead(p));
+    if (!rest.length) return;
+    if (rest.length > 1 && !confirm(`Mark ${rest.length} stories read?`)) return;
+    rest.forEach(p => mark(p, true));
+    save(); paint();
+  }
+  if (e.target.closest(".norest")) {  // No! to every undecided story on screen
+    const rest = onScreen().filter(p => !pickOf(p));
+    if (!rest.length) return;
+    if (rest.length > 1 && !confirm(`Mark ${rest.length} undecided stories No!?`)) return;
+    rest.forEach(p => { setPick(p, "no"); mark(p, true); });
+    savePicks(); save(); paint();
+  }
 }
 document.addEventListener("click", onClick);
 document.addEventListener("auxclick", onClick);
@@ -465,6 +569,10 @@ if (searchBox) {
     if (e.key === "Escape") { searchBox.value = ""; applySearch(); }
   });
 }
+// a decided story is always read (picks made before 3.4.0 could be unread)
+const undecidedRead = [...document.querySelectorAll(".post")].filter(p => pickOf(p) && !isRead(p));
+undecidedRead.forEach(p => mark(p, true));
+if (undecidedRead.length) save();
 setHide(store.get(HIDE_KEY, false));
 freezeUnread();
 if (pickTab() === "final") rankPosts();
@@ -565,9 +673,10 @@ def _post_html(it, now, snapshot=False):
     stats.append('<span class="rankbtns"><button type="button" data-move="-1" title="Move up" '
                  'aria-label="Move up">▲</button><button type="button" data-move="1" '
                  'title="Move down" aria-label="Move down">▼</button></span>')
-    stats.append('<button class="readbtn" type="button" aria-pressed="false">Mark read</button>'
-                 '<button class="pickbtn maybebtn" type="button" data-pick="maybe" data-label="Maybe" '
-                 'aria-pressed="false">Maybe</button>'
+    stats.append('<button class="pickbtn nobtn" type="button" data-pick="no" data-label="No!" '
+                 'aria-pressed="false">No!</button>'
+                 '<button class="pickbtn maybebtn" type="button" data-pick="maybe" data-label="Maybe!" '
+                 'aria-pressed="false">Maybe!</button>'
                  '<button class="pickbtn yesbtn" type="button" data-pick="yes" data-label="Yes!" '
                  'aria-pressed="false">Yes!</button>')
     parts.append(f'<div class="stats">{"".join(stats)}</div>')
@@ -591,10 +700,11 @@ def _page(title, active, groups, counts, posts_html, info_html, generated, snaps
         f'<span>{escape(label)}</span><span class="count">{counts.get(slug, 0)}</span></a>'
         for slug, label, members in tabs
     )
-    steps = '<span class="arrow" aria-hidden="true">→</span>'.join(
-        f'<a href="{"#" if snapshot else ""}{slug}{"" if snapshot else ".html"}" data-slug="{slug}"'
-        f'{" class=active" if slug == active else ""}><span>{label}</span><span class="count"></span></a>'
-        for slug, label in STEPS)
+    def step(slug, label):
+        return (f'<a href="{"#" if snapshot else ""}{slug}{"" if snapshot else ".html"}" data-slug="{slug}"'
+                f'{" class=active" if slug == active else ""}><span>{label}</span><span class="count"></span></a>')
+    steps = ('<span class="arrow" aria-hidden="true">→</span>'.join(step(*s) for s in STEPS)
+             + step("no", "No!"))
     if snapshot:  # one self-contained file: inline CSS and logo, tabs filter in place
         logo = "data:image/png;base64," + base64.b64encode(LOGO.read_bytes()).decode()
         css = f"<style>{STYLE}</style>"
@@ -617,7 +727,7 @@ def _page(title, active, groups, counts, posts_html, info_html, generated, snaps
 <div><h1>{escape(SITE_NAME)}</h1><span class="tagline">{escape(SITE_TAGLINE)}</span></div>
 <small>Updated {generated}</small></div></div></header>
 <div class="layout"><nav>{nav}</nav>
-<main>{info_html}<div class="steps" role="navigation" aria-label="Decide">{steps}</div><p class="empty" id="nomsg" hidden></p>{body}{BOTTOM if posts_html else ""}</main></div>{script}</body></html>
+<main>{info_html}<div class="steps" role="navigation" aria-label="Decide">{steps}</div>{KEYS}<p class="empty" id="nomsg" hidden></p>{body}{BOTTOM if posts_html else ""}</main></div>{script}</body></html>
 """
 
 
@@ -626,7 +736,7 @@ SITE_NAME = "THE LULDINATOR"
 SITE_TAGLINE = "THE CRAZY NEWS AGGREGATOR"
 SITE_TITLE = f"{SITE_NAME}: {SITE_TAGLINE}"
 
-STEPS = [("unread", "Unread"), ("maybe", "Maybe"), ("yes", "Yes!"), ("final", "FINAL")]
+STEPS = [("unread", "Unread"), ("maybe", "Maybe!"), ("yes", "Yes!"), ("final", "FINAL")]
 
 
 def _counts(items, groups):
@@ -646,9 +756,15 @@ def _ids_js(items):
     return "window.ODD_IDS = " + json.dumps(cats, separators=(",", ":")).replace("</", "<\\/") + ";"
 
 
-# bottom of every page: mark everything just scrolled through, without scrolling back up
-BOTTOM = ('<div class="bottom"><button class="tool markall" type="button">Mark all read</button>'
-          '<button class="tool" type="button" onclick="window.scrollTo(0, 0)">Back to top</button></div>')
+# bottom of every page: No! to everything just scrolled through, without scrolling back
+# up; on FINAL, copying its stories as links
+BOTTOM = ('<div class="bottom"><button class="tool norest" type="button">No! to the rest</button>'
+          '<button class="tool" id="export" type="button">Copy all Stories</button>'
+          '<button class="tool" type="button" onclick="window.scrollTo(0, 0)">Back to top</button>'
+          '<span id="exportmsg" role="status"></span></div>')
+
+KEYS = ('<p class="keys">Keys: <kbd>N</kbd> No! · <kbd>M</kbd> Maybe! · <kbd>Y</kbd> Yes! · '
+        '<kbd>J</kbd> / <kbd>K</kbd> next / previous</p>')
 
 SEARCH = ('<span class="search"><input type="search" id="search" placeholder="Search (AND, OR, NOT)" '
           'aria-label="Search stories" autocomplete="off"><span class="help" title="'
@@ -658,7 +774,10 @@ SEARCH = ('<span class="search"><input type="search" id="search" placeholder="Se
 
 TOOLS = ('<span><span id="readcount">0</span> read</span><span class="tools">'
          '<button class="tool" id="hideread" type="button" aria-pressed="false">Hide read</button>'
-         '<button class="tool markall" type="button">Mark all read</button></span>')
+         '<button class="tool markall" type="button" title="Mark every story on this page read, '
+         'without deciding">Mark All As Read</button>'
+         '<button class="tool norest" type="button" title="Mark every undecided story on this page No!">'
+         'No! to the rest</button></span>')
 
 
 def _generated():
@@ -696,9 +815,10 @@ def build_site(items, sources, groups, out_dir: Path, hidden=0, exclude=()):
     # every source's own page (reached from story badges), shown under its group's tab
     pages = [("index", SITE_TITLE, items, "index", ""),
              ("unread", "Unread · " + SITE_NAME, items, "unread", ""),
-             ("maybe", "Maybe · " + SITE_NAME, items, "maybe", ""),
+             ("maybe", "Maybe! · " + SITE_NAME, items, "maybe", ""),
              ("yes", "Yes! · " + SITE_NAME, items, "yes", ""),
-             ("final", "FINAL · " + SITE_NAME, items, "final", "")]
+             ("final", "FINAL · " + SITE_NAME, items, "final", ""),
+             ("no", "No! · " + SITE_NAME, items, "no", "")]
     pages += [(g["slug"], f"{g['name']} · " + SITE_NAME,
                [i for i in items if i["source"] in g["sources"]], g["slug"], "")
               for g in groups if len(g["sources"]) > 1]
@@ -711,7 +831,7 @@ def build_site(items, sources, groups, out_dir: Path, hidden=0, exclude=()):
     for slug, title, page_items, tab, note in pages:
         html = "".join(_post_html(i, now) for i in page_items)
         feed = "all" if slug == "index" else slug
-        personal = slug in ("unread", "maybe", "yes", "final")  # per browser: no RSS feed
+        personal = slug in ("unread", "maybe", "yes", "final", "no")  # per browser: no RSS feed
         rss = "" if personal else f' · <a href="{escape(feed)}.xml">RSS</a>'
         info = (f'<div class="info">{SEARCH}<span><span id="count">{len(page_items)}</span> stories'
                 f'{rss}{note}{filter_note if slug == "index" else ""}</span> · {TOOLS}</div>')
