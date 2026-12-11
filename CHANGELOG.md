@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0] - 2026-12-10
+
+### Added
+- "No!" decision button (bright red), alongside Maybe! and Yes!.
+- No! tab, set apart at the end of the decision steps, listing stories marked No!.
+- Keyboard decisions: N, M and Y decide No!, Maybe! or Yes! on the current (outlined) story and move to the next undecided one; J and K move down and up.
+- "No! to the rest" marks every undecided story on screen No!, after a confirmation.
+- "Copy all Stories" at the bottom of FINAL: copies every FINAL story to the clipboard as headline links, in rank order.
+
+### Changed
+- Opening a story's headline no longer marks it read: only a decision does, so stories stay in Unread until decided.
+- Deciding on a story (No!, Maybe! or Yes!) marks it read in the same click; taking the decision off marks it unread again. Stories picked before this are marked read when a page loads.
+- "Maybe" is now "Maybe!", on its button, step and tab.
+- "Mark all read" at the top of each page is now "Mark All As Read", next to "No! to the rest". It asks to confirm, and is hidden on the Maybe!, Yes!, FINAL and No! tabs.
+- Stories in the Maybe!, Yes! and FINAL tabs aren't dimmed or struck through for being read.
+
+### Removed
+- The "Mark read" button on each story: No! takes its place.
+- "Mark all read" at the bottom of each page: "No! to the rest" takes its place.
+
 ## [3.3.0] - 2026-12-10
 
 ### Added
