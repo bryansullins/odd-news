@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.2] - 2026-12-10
+
+### Fixed
+- Reddit posts from the IFTTT sheet were skipped after the applet was rebuilt with a different column order: only rows in the old layout showed up. The subreddit, permalink and article link are now found by their content, so any column order after date, author and title works.
+
 ## [3.2.1] - 2026-12-08
 
 ### Changed

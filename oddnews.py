@@ -243,9 +243,20 @@ def fetch_sheet(source, now, cache={}):
     tz = ZoneInfo(source["timezone"])
     want = source["name"].lower()  # "r/newsofthestupid"
     for row in cache[url]:
-        if len(row) < 7 or row[5].strip().strip("/").lower() != want:
+        row = [c.strip() for c in row]
+        if len(row) < 3:
             continue
-        posted, author, title, link, text, _, permalink = (c.strip() for c in row[:7])
+        # IFTTT's column order depends on how the applet was set up, so find the
+        # subreddit, permalink and article link by their content, not their position.
+        subs = [c for c in row[3:] if re.fullmatch(r"/?r/\w+/?", c)]
+        if not subs or subs[0].strip("/").lower() != want:
+            continue
+        posted, author, title = row[:3]
+        urls = [c for c in row[3:] if c.startswith("http")]
+        reddit = [u for u in urls if "/comments/" in u and "reddit.com" in urlparse(u).netloc]
+        permalink = reddit[-1] if reddit else ""
+        link = next((u for u in urls if u not in reddit), permalink)
+        text = next((c for c in row[3:] if c and c not in urls and c not in subs), "")
         try:
             created = datetime.strptime(posted, "%B %d, %Y at %I:%M%p").replace(tzinfo=tz).timestamp()
         except ValueError:

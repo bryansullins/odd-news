@@ -35,7 +35,7 @@ Stories are always deduplicated: the same headline, or the same story link (igno
 
 Reddit no longer grants API access to personal projects and is shutting down its RSS feeds, so Reddit posts arrive through IFTTT instead: an applet adds a row to a Google Sheet for each new post in r/NewsOfTheStupid, r/NewsOfTheWeird and r/offbeat, and the sheet is published to the web as CSV (File → Share → Publish to web). Each hourly refresh downloads it once.
 
-- Each subreddit in `[reddit_sheet] subreddits` becomes a source, grouped into the Reddit tab. The sheet's columns are date, author, title, link, post text, subreddit and permalink, in IFTTT's order; dates are read in `[reddit_sheet] timezone` (your IFTTT account's time zone).
+- Each subreddit in `[reddit_sheet] subreddits` becomes a source, grouped into the Reddit tab. The sheet's first three columns must be date, author and title; after those, the subreddit (`/r/<name>`), the Reddit permalink, the article link and any post text are found by their content, so their order doesn't matter; dates are read in `[reddit_sheet] timezone` (your IFTTT account's time zone).
 - The published link goes in `sources.local.toml`, which git ignores, so it stays out of the public repo:
   ```toml
   [reddit_sheet]
