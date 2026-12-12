@@ -59,7 +59,7 @@ nav a:hover { background: var(--border); }
 nav a.active { background: var(--strong); color: var(--on-strong); }
 nav a.done:not(.active) { color: var(--muted); border-color: var(--border); }
 nav a.done .count::before { content: "\\2713  "; }
-/* the decision steps under the search bar: Unread -> Maybe! -> Yes! -> FINAL, then No! */
+/* the decision steps under the search bar: Unread -> Maybe? -> Yes! -> FINAL, then No! */
 .steps { display: flex; align-items: stretch; gap: 6px; margin: 0 0 14px; }
 .steps a {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -146,7 +146,7 @@ button.tool[aria-pressed="true"] { background: var(--strong); color: var(--on-st
 .domain a { color: inherit; }
 .body { margin: 6px 0 0; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
 .stats { margin-top: 8px; display: flex; align-items: center; gap: 14px; font-size: .8rem; color: var(--muted); }
-/* decision buttons: bright red No!, dark yellow Maybe!, Yes! in the NEW! green;
+/* decision buttons: bright red No!, dark yellow Maybe?, Yes! in the NEW! green;
    a ring and a check mark show which are on */
 :root { --red: #e60000; --maybe: #b8860b; --btn-text: #ffffff; }
 @media (prefers-color-scheme: dark) { :root { --red: #ff3b30; --maybe: #d4a017; --btn-text: #000000; } }
@@ -157,7 +157,7 @@ button.tool[aria-pressed="true"] { background: var(--strong); color: var(--on-st
 .pickbtn:hover { filter: brightness(1.15); }
 .pickbtn[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
 .stats .pickbtn + .pickbtn { margin-left: -6px; }
-/* Maybe!, Yes! and FINAL tabs: only the stories picked for them. FINAL is ranked:
+/* Maybe?, Yes! and FINAL tabs: only the stories picked for them. FINAL is ranked:
    drag a story, or use its arrows. Every pick is read, but isn't dimmed there. */
 .post.notpicked { display: none; }
 body.pick-tab .post.read .content > :not(.stats), body.pick-tab .post.read .thumb { opacity: 1; }
@@ -238,7 +238,7 @@ if (!since) {
   store.set(VISIT_KEY, now);
 }
 const ids = p => JSON.parse(p.dataset.ids);
-// No! / Maybe! / Yes! decisions, by story id: at most one each. Deciding marks a story
+// No! / Maybe? / Yes! decisions, by story id: at most one each. Deciding marks a story
 // read; taking the decision off marks it unread again.
 const PICK_KEY = "oddnews-picks", PICK_TABS = ["maybe", "yes", "final", "no"];
 const picks = store.get(PICK_KEY, {});
@@ -250,7 +250,7 @@ const pickTab = () => PICK_TABS.find(k => document.body.classList.contains("pick
 const kept = v => v === "maybe" || v === "yes";  // No! stays out of FINAL
 const fits = (v, tab) => tab === "final" ? kept(v) : v === tab;
 // FINAL: every pick in your ranked order (saved by story id); other tabs keep the
-// page's order. New picks join at the bottom, Yes! ahead of Maybe!.
+// page's order. New picks join at the bottom, Yes! ahead of Maybe?.
 const RANK_KEY = "oddnews-rank";
 let rank = store.get(RANK_KEY, []);
 const ORDER = [...document.querySelectorAll(".post")];
@@ -364,8 +364,8 @@ function paint() {
     msg.hidden = !document.querySelector(".post") || shown().length > 0;
     const tab = pickTab();
     msg.textContent = q ? `No stories match “${q}”.`
-      : tab === "final" ? "Nothing marked Maybe! or Yes! yet."
-      : tab ? `Nothing marked ${{yes: "Yes!", maybe: "Maybe!", no: "No!"}[tab]} yet.`
+      : tab === "final" ? "Nothing marked Maybe? or Yes! yet."
+      : tab ? `Nothing marked ${{yes: "Yes!", maybe: "Maybe?", no: "No!"}[tab]} yet.`
       : document.body.classList.contains("unread-tab") ? "All caught up." : "No stories.";
   }
 }
@@ -677,8 +677,8 @@ def _post_html(it, now, snapshot=False):
                  'title="Move down" aria-label="Move down">▼</button></span>')
     stats.append('<button class="pickbtn nobtn" type="button" data-pick="no" data-label="No!" '
                  'aria-pressed="false">No!</button>'
-                 '<button class="pickbtn maybebtn" type="button" data-pick="maybe" data-label="Maybe!" '
-                 'aria-pressed="false">Maybe!</button>'
+                 '<button class="pickbtn maybebtn" type="button" data-pick="maybe" data-label="Maybe?" '
+                 'aria-pressed="false">Maybe?</button>'
                  '<button class="pickbtn yesbtn" type="button" data-pick="yes" data-label="Yes!" '
                  'aria-pressed="false">Yes!</button>')
     parts.append(f'<div class="stats">{"".join(stats)}</div>')
@@ -739,7 +739,7 @@ SITE_NAME = "THE LULDINATOR"
 SITE_TAGLINE = "THE CRAZY NEWS AGGREGATOR"
 SITE_TITLE = f"{SITE_NAME}: {SITE_TAGLINE}"
 
-STEPS = [("unread", "Unread"), ("maybe", "Maybe!"), ("yes", "Yes!"), ("final", "FINAL")]
+STEPS = [("unread", "Unread"), ("maybe", "Maybe?"), ("yes", "Yes!"), ("final", "FINAL")]
 
 
 def _counts(items, groups):
@@ -768,7 +768,7 @@ BOTTOM = ('<div class="bottom"><button class="tool norest" type="button">No! to 
           '<button class="tool" type="button" onclick="window.scrollTo(0, 0)">Back to top</button>'
           '<span id="exportmsg" role="status"></span></div>')
 
-KEYS = ('<p class="keys">Keys: <kbd>N</kbd> No! · <kbd>M</kbd> Maybe! · <kbd>Y</kbd> Yes! · '
+KEYS = ('<p class="keys">Keys: <kbd>N</kbd> No! · <kbd>M</kbd> Maybe? · <kbd>Y</kbd> Yes! · '
         '<kbd>J</kbd> / <kbd>K</kbd> next / previous</p>')
 
 SEARCH = ('<span class="search"><input type="search" id="search" placeholder="Search (AND, OR, NOT)" '
@@ -820,7 +820,7 @@ def build_site(items, sources, groups, out_dir: Path, hidden=0, exclude=()):
     # every source's own page (reached from story badges), shown under its group's tab
     pages = [("index", SITE_TITLE, items, "index", ""),
              ("unread", "Unread · " + SITE_NAME, items, "unread", ""),
-             ("maybe", "Maybe! · " + SITE_NAME, items, "maybe", ""),
+             ("maybe", "Maybe? · " + SITE_NAME, items, "maybe", ""),
              ("yes", "Yes! · " + SITE_NAME, items, "yes", ""),
              ("final", "FINAL · " + SITE_NAME, items, "final", ""),
              ("no", "No! · " + SITE_NAME, items, "no", ""),
