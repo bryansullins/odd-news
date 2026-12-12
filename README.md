@@ -164,7 +164,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oddnews.purge.plist 
 
 A fourth launchd job, `~/Library/LaunchAgents/com.oddnews.backup.plist`, runs `luldinator --drive-backup` every day at 4 AM (or when the Mac wakes, if it was asleep). It copies `oddnews.db` into `My Drive/OddNewsBackups` in your Google Drive folder as `oddnews-<date>-<time>-drive.db`, and Google Drive for desktop uploads it. The copy is made with SQLite's own backup command, so it's complete even if a fetch is writing at the time. Only the newest 14 copies are kept; older ones are deleted. Its output goes to `backup.log` in this folder (git-ignored), and `luldinator -s` shows when the last one was.
 
-The Google Drive folder is found automatically under `~/Library/CloudStorage/GoogleDrive-*/My Drive`. Set `LULDINATOR_DRIVE_DIR` to use a different backup folder. To restore from one, download it if needed and run `luldinator -r <path to the .db file>`.
+The Google Drive folder is found automatically under `~/Library/CloudStorage/GoogleDrive-*/My Drive`. Set `LULDINATOR_DRIVE_DIR` to use a different backup folder. If `OddNewsBackups` doesn't exist yet, run `luldinator --drive-backup` once from the terminal: when the background job tries to create a new folder in Google Drive, macOS can refuse with "Resource deadlock avoided". Once the folder exists, the job works. To restore from one, download it if needed and run `luldinator -r <path to the .db file>`.
 
 ```sh
 launchctl kickstart gui/$(id -u)/com.oddnews.backup        # run it now
