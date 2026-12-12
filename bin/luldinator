@@ -17,6 +17,9 @@ DEFAULT_LIST_DAYS=21
 DEFAULT_NEW_DAYS=1
 DEFAULT_DUH_DAYS=7
 AUTO_PURGE_EVERY=13      # --auto-purge skips if a purge ran within this many days
+DRIVE_KEEP=14            # --drive-backup keeps this many copies in Google Drive
+# Google Drive for desktop folder; found by wildcard so no account name is stored here
+DRIVE_DIR=${LULDINATOR_DRIVE_DIR:-$(print -r -- $HOME/Library/CloudStorage/GoogleDrive-*/My\ Drive(N[1]))/OddNewsBackups}
 UV=${commands[uv]:-/opt/homebrew/bin/uv}
 
 usage() {
@@ -54,6 +57,9 @@ Options:
   -r, --restore [FILE]  Put back a database backup (default: the newest), then
                         rebuild the site. The current database is backed up first,
                         so a restore can itself be undone.
+  --drive-backup        Copy the database to Google Drive (My Drive/OddNewsBackups),
+                        keeping the newest $DRIVE_KEEP copies. Run every day by the
+                        com.oddnews.backup launchd job.
   -o, --open            Open the site in your browser.
   -s, --status          Last and next scheduled run, story counts, server status.
 
@@ -192,6 +198,19 @@ do_backups() {
   done
 }
 
+do_drive_backup() {
+  print "== $(date '+%Y-%m-%d %H:%M') drive-backup"
+  [[ -d ${DRIVE_DIR:h} && ${DRIVE_DIR:h} == */My\ Drive ]] ||
+    { print -u2 "luldinator: Google Drive folder not found (is Google Drive for desktop running?)"; return 1 }
+  mkdir -p "$DRIVE_DIR"
+  local name=oddnews-$(date +%Y%m%d-%H%M%S)-drive.db tmp=${TMPDIR:-/tmp}/luldinator-$$.db
+  sqlite3 "$DB" ".backup '$tmp'"   # a consistent copy even if a fetch is writing
+  mv "$tmp" "$DRIVE_DIR/$name"
+  print "Backup: $DRIVE_DIR/$name ($(sqlite3 "$DRIVE_DIR/$name" 'SELECT count(*) FROM items') stories)"
+  local old=( $DRIVE_DIR/oddnews-*-drive.db(N.om[$(( DRIVE_KEEP + 1 )),-1]) ) f
+  for f in $old; do rm -f -- "$f"; print "Removed old backup: ${f:t}"; done
+}
+
 do_restore() {
   local file=$1
   if [[ -z $file ]]; then
@@ -240,7 +259,13 @@ do_status() {
   else
     print "Last purge:  never"
   fi
-  for job in refresh serve purge; do
+  local lastdrive=( $DRIVE_DIR/oddnews-*-drive.db(N.om[1]) )
+  if (( $#lastdrive )); then
+    print "Drive backup: $(date -r $(stat -f %m $lastdrive[1]) '+%a %b %d %I:%M %p')"
+  else
+    print "Drive backup: never"
+  fi
+  for job in refresh serve purge backup; do
     if launchctl print gui/$uid/com.oddnews.$job &>/dev/null; then
       printf '%-13s%s\n' "Job $job:" loaded
     else
@@ -266,6 +291,7 @@ while (( $# )); do
     -b|--backups) action=backups ;;
     -y|--yes)     yes=1 ;;
     --auto-purge) action=auto-purge ;;
+    --drive-backup) action=drive-backup ;;
     -p|--purge)   action=purge; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
     --purge=*)    action=purge; arg=${1#*=} ;;
     -n|--new)     action=new; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
@@ -288,6 +314,7 @@ case $action in
   duh)     do_duh "$arg" ;;
   purge)   do_purge "$arg" ;;
   auto-purge) do_auto_purge ;;
+  drive-backup) do_drive_backup ;;
   backups) do_backups ;;
   restore) do_restore "$arg" ;;
   open)    do_open ;;

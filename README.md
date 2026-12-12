@@ -130,8 +130,9 @@ Run `luldinator` by itself (or with `-h` / `--help`) to see its options:
 | `--auto-purge` | Purges stories first seen more than 21 days ago without asking (with the usual backup), but only if no purge has run in the last 13 days. The every-other-week purge job runs this; see [Automatic purge every other week](#automatic-purge-every-other-week-macos). |
 | `-b`, `--backups` | Lists the backups in `backups/`, newest first, with their story counts. |
 | `-r`, `--restore [FILE]` | Puts back a backup (by default the newest, so `luldinator -r` undoes the last purge), after asking, then rebuilds the site and the Desktop snapshot. `FILE` can be a name from `--backups` or a path. The current database is backed up first, so a restore can be undone too. `-y` skips the question. |
+| `--drive-backup` | Copies the database to Google Drive, into `My Drive/OddNewsBackups`, and keeps the newest 14 copies there, deleting older ones. It needs Google Drive for desktop running. The daily backup job runs this; see [Daily backup to Google Drive](#daily-backup-to-google-drive-macos). |
 | `-o`, `--open` | Opens the site at http://localhost:8000/ in your browser, or the built `output/index.html` if the server isn't running. |
-| `-s`, `--status` | Shows when the hourly job last ran and should run next, story counts, when the last purge was, whether the three launchd jobs are loaded, and whether the site is up at http://localhost:8000/. |
+| `-s`, `--status` | Shows when the hourly job last ran and should run next, story counts, when the last purge and the last Google Drive backup were, whether the four launchd jobs are loaded, and whether the site is up at http://localhost:8000/. |
 
 Backups are named `oddnews-<date>-<time>-purge.db` or `-pre-restore.db`, are git-ignored, and are never deleted automatically. Delete old ones yourself when you no longer need them.
 
@@ -157,6 +158,18 @@ A third launchd job, `~/Library/LaunchAgents/com.oddnews.purge.plist`, runs `lul
 launchctl kickstart gui/$(id -u)/com.oddnews.purge         # run it now (still skips if a purge was recent)
 launchctl bootout gui/$(id -u)/com.oddnews.purge           # turn it off
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oddnews.purge.plist   # turn it back on
+```
+
+### Daily backup to Google Drive (macOS)
+
+A fourth launchd job, `~/Library/LaunchAgents/com.oddnews.backup.plist`, runs `luldinator --drive-backup` every day at 4 AM (or when the Mac wakes, if it was asleep). It copies `oddnews.db` into `My Drive/OddNewsBackups` in your Google Drive folder as `oddnews-<date>-<time>-drive.db`, and Google Drive for desktop uploads it. The copy is made with SQLite's own backup command, so it's complete even if a fetch is writing at the time. Only the newest 14 copies are kept; older ones are deleted. Its output goes to `backup.log` in this folder (git-ignored), and `luldinator -s` shows when the last one was.
+
+The Google Drive folder is found automatically under `~/Library/CloudStorage/GoogleDrive-*/My Drive`. Set `LULDINATOR_DRIVE_DIR` to use a different backup folder. If `OddNewsBackups` doesn't exist yet, run `luldinator --drive-backup` once from the terminal: when the background job tries to create a new folder in Google Drive, macOS can refuse with "Resource deadlock avoided". Once the folder exists, the job works. To restore from one, download it if needed and run `luldinator -r <path to the .db file>`.
+
+```sh
+launchctl kickstart gui/$(id -u)/com.oddnews.backup        # run it now
+launchctl bootout gui/$(id -u)/com.oddnews.backup          # turn it off
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oddnews.backup.plist   # turn it back on
 ```
 
 ### Always-on server (macOS)

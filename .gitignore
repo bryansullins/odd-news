@@ -7,3 +7,4 @@ sources.local.toml
 serve.log
 backups/
 purge.log
+backup.log
