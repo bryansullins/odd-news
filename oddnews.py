@@ -43,6 +43,7 @@ OUTPUT_DIR = ROOT / "output"
 SOURCES_FILE = ROOT / "sources.toml"
 LOCAL_SOURCES_FILE = ROOT / "sources.local.toml"  # git-ignored: private links (e.g. the sheet URL)
 USER_AGENT = "odd-news/3.0 (personal news aggregator)"
+FEED_TIMEOUT = 20  # seconds to wait for a feed before giving up on it for this run
 MAX_AGE_DAYS = 14  # overridden by [site] max_age_days in sources.toml
 KEEP_DAYS = 60  # overridden by [site] keep_days: stories older than this are deleted
 DUH_TAGS = ["Obvious"]  # overridden by [duh] tags: Fark tags that mark a story "Duh?"
@@ -197,7 +198,9 @@ def _first_img(html):
 
 
 def fetch_rss(source, now):
-    parsed = feedparser.parse(source["url"], agent=USER_AGENT)
+    # Download it ourselves: feedparser.parse(url) has no timeout, so one feed that never answers would hang the run.
+    with urlopen(Request(source["url"], headers={"User-Agent": USER_AGENT}), timeout=FEED_TIMEOUT) as resp:
+        parsed = feedparser.parse(resp.read(), response_headers={k.lower(): v for k, v in resp.headers.items()})
     if parsed.get("status", 200) >= 400 or (parsed.bozo and not parsed.entries):
         raise RuntimeError(f"HTTP {parsed.get('status')} {parsed.get('bozo_exception', '')}".strip())
     keep_tags = {t.lower() for t in source.get("tags", [])}
