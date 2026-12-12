@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.5.0] - 2026-12-12
+
+### Added
+- `luldinator` zsh command (`bin/luldinator`, linked into `~/.local/bin`). With no arguments it shows its help. Options: `-h`/`--help`, `-c`/`--compile` (fetch, rebuild the site and update `~/Desktop/odd-news.html`), `-p`/`--purge DAYS` (delete stories first seen more than DAYS days ago, minimum 21, asking first unless `-y`/`--yes` is given) and `-s`/`--status` (last and next run, story counts, launchd jobs, whether the site is up).
+- `luldinator -l`/`--list [DAYS]`: lists stories first seen more than DAYS days ago (default 21), oldest first.
+- `luldinator --purge` backs up the database to `backups/` (git-ignored) before deleting anything.
+- `luldinator -b`/`--backups` lists backups; `luldinator -r`/`--restore [FILE]` restores one (default: the newest) after confirming, backing up the current database first, then rebuilds the site.
+- `luldinator -o`/`--open` opens the site in the browser (or the built files if the server is down).
+- `oddnews.py --purge DAYS`: deletes stories first seen (fetched) more than DAYS days ago before building. Refuses fewer than 21 days.
+
 ## [3.4.0] - 2026-12-10
 
 ### Added

@@ -103,9 +103,37 @@ Install [uv](https://docs.astral.sh/uv/). The only dependency (`feedparser`) is 
 ./oddnews.py --serve --open         # also open the site in your browser
 ./oddnews.py --snapshot ~/Desktop/odd-news.html   # also save a single-file copy to share
 ./oddnews.py --no-fetch --serve    # rebuild from the database without fetching first
+./oddnews.py --no-fetch --purge 30 # delete stories first seen over 30 days ago (minimum 21), then rebuild
 ```
 
 If a scheduled refresh fails while serving (for example, a typo in `sources.toml`), the error is printed, the last good site keeps being served, and the next refresh tries again.
+
+### The `luldinator` command
+
+`bin/luldinator` is a zsh command for running the site from anywhere. Install it once by linking it onto your PATH:
+
+```sh
+ln -s ~/repos/odd-news/bin/luldinator ~/.local/bin/luldinator
+```
+
+Run `luldinator` by itself (or with `-h` / `--help`) to see its options:
+
+| Option | What it does |
+|---|---|
+| `-h`, `--help` | Shows the options. |
+| `-c`, `--compile` | Fetches the latest stories, rebuilds the site and updates `~/Desktop/odd-news.html` (the same thing the hourly job does). |
+| `-l`, `--list [DAYS]` | Lists stories first seen on the Luldinator more than `DAYS` days ago (default 21, three weeks), oldest first, with the date, source and headline. It shows exactly what `--purge DAYS` would delete. |
+| `-p`, `--purge DAYS` | Deletes stories first seen more than `DAYS` days ago, from the database and the site, then rebuilds the site and the Desktop snapshot. `DAYS` must be at least 21 (three weeks). It says how many stories will go and asks before deleting; add `-y` / `--yes` to skip the question. The database is always backed up to `backups/` first. |
+| `-b`, `--backups` | Lists the backups in `backups/`, newest first, with their story counts. |
+| `-r`, `--restore [FILE]` | Puts back a backup (by default the newest, so `luldinator -r` undoes the last purge), after asking, then rebuilds the site and the Desktop snapshot. `FILE` can be a name from `--backups` or a path. The current database is backed up first, so a restore can be undone too. `-y` skips the question. |
+| `-o`, `--open` | Opens the site at http://localhost:8000/ in your browser, or the built `output/index.html` if the server isn't running. |
+| `-s`, `--status` | Shows when the hourly job last ran and should run next, story counts, whether both launchd jobs are loaded, and whether the site is up at http://localhost:8000/. |
+
+Backups are named `oddnews-<date>-<time>-purge.db` or `-pre-restore.db`, are git-ignored, and are never deleted automatically. Delete old ones yourself when you no longer need them.
+
+"First seen" is when the Luldinator first fetched a story, not when the source published it. Purged stories don't come back: a feed's stories older than the one-week window are skipped when fetching. Purging is separate from the automatic cleanup, which still deletes stories published more than `keep_days` (60) days ago.
+
+`oddnews.py --purge DAYS` does the same deletion without asking, before fetching (add `--no-fetch` to skip fetching).
 
 ### Automatic hourly refresh (macOS)
 

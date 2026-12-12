@@ -45,6 +45,7 @@ LOCAL_SOURCES_FILE = ROOT / "sources.local.toml"  # git-ignored: private links (
 USER_AGENT = "odd-news/3.0 (personal news aggregator)"
 MAX_AGE_DAYS = 14  # overridden by [site] max_age_days in sources.toml
 KEEP_DAYS = 60  # overridden by [site] keep_days: stories older than this are deleted
+MIN_PURGE_DAYS = 21  # --purge never deletes stories first seen less than three weeks ago
 
 
 def keep_cutoff():
@@ -427,10 +428,24 @@ def build(db, sources, exclude, groups, snapshot=None):
         print(f"Snapshot: {path} ({path.stat().st_size // 1024} KB)")
 
 
+def purge(db, days):
+    """Delete stories first seen (fetched_at) more than `days` days ago. Returns the count."""
+    if days < MIN_PURGE_DAYS:
+        raise SystemExit(f"--purge: {days} days is too soon; the minimum is {MIN_PURGE_DAYS} days (3 weeks)")
+    cutoff = datetime.fromtimestamp(time.time() - days * 86400, timezone.utc).isoformat()
+    deleted = db.execute("DELETE FROM items WHERE fetched_at < ?", (cutoff,)).rowcount
+    db.commit()
+    print(f"Database: purged {deleted} stories first seen more than {days} days ago")
+    return deleted
+
+
 def run_once(args):
     sources, exclude, groups = load_sources()
     db = open_db()
     try:
+        if getattr(args, "purge", None) is not None:
+            purge(db, args.purge)
+            args.purge = None  # only once, not on every --serve refresh
         if not args.no_fetch:
             gather(db, sources)
         build(db, sources, exclude, groups, args.snapshot)
@@ -448,6 +463,8 @@ def main():
     parser.add_argument("--open", action="store_true", help="with --serve, open the site in a browser")
     parser.add_argument("--refresh", type=int, default=30, metavar="MIN",
                         help="with --serve, re-fetch every MIN minutes (0 = never; default 30)")
+    parser.add_argument("--purge", type=int, metavar="DAYS",
+                        help=f"first delete stories first seen more than DAYS days ago (minimum {MIN_PURGE_DAYS})")
     args = parser.parse_args()
 
     run_once(args)
