@@ -343,6 +343,7 @@ function paint() {
       return;
     }
     const groups = slug === "index" ? everything
+      : slug === "duh" ? (window.ODD_DUH || [])  // "Duh?" candidates, from every source
       : (a.dataset.sources || slug).split(" ").flatMap(s => cats[s] || []);
     const total = groups.length, n = groups.filter(g => g.some(i => read.has(i))).length;
     const done = total > 0 && n === total;
@@ -593,7 +594,7 @@ function show() {
   const members = tab && tab.getAttribute("href") === "#" + pick && tab.dataset.sources
     ? tab.dataset.sources.split(" ") : [pick];
   document.querySelectorAll(".post").forEach(p => {
-    p.hidden = !(everything || members.includes(p.dataset.source));
+    p.hidden = !(everything || (pick === "duh" ? p.dataset.duh : members.includes(p.dataset.source)));
   });
   tabs.forEach(a => a.classList.toggle("active", a === tab));
   document.body.classList.toggle("unread-tab", pick === "unread");
@@ -654,7 +655,8 @@ def _post_html(it, now, snapshot=False):
     meta.append('<span class="newbadge">NEW!</span>')
 
     title = _link(main_link, escape(it["title"])) if main_link else escape(it["title"])
-    parts = [f'<article class="post" data-source="{escape(it["source"])}" data-ids="{escape(json.dumps(it.get("ids", [it["id"]])))}" data-fetched="{_fetched(it)}"><div class="content"><div class="meta">{"".join(meta)}</div>',
+    duh_attr = ' data-duh="1"' if it.get("duh") else ""
+    parts = [f'<article class="post" data-source="{escape(it["source"])}" data-ids="{escape(json.dumps(it.get("ids", [it["id"]])))}" data-fetched="{_fetched(it)}"{duh_attr}><div class="content"><div class="meta">{"".join(meta)}</div>',
              f"<h2>{title}</h2>"]
     if external and "fark.com" not in host and host != "news.google.com":
         parts.append(f'<div class="domain">{_link(url, escape(host.removeprefix("www.")))}</div>')
@@ -691,7 +693,8 @@ def _post_html(it, now, snapshot=False):
 def _page(title, active, groups, counts, posts_html, info_html, generated, snapshot=False,
           ids_js="", body_class=""):
     tabs = [("index", "All", None)] + [
-        (g["slug"], g["name"], g["sources"] if len(g["sources"]) > 1 else None) for g in groups]
+        (g["slug"], g["name"], g["sources"] if len(g["sources"]) > 1 else None) for g in groups] + [
+        ("duh", "Duh?", None)]
     nav = "".join(
         f'<a href="{"#" if snapshot else ""}{escape(slug)}{"" if snapshot else ".html"}"'
         f' data-slug="{escape(slug)}"'
@@ -740,7 +743,7 @@ STEPS = [("unread", "Unread"), ("maybe", "Maybe!"), ("yes", "Yes!"), ("final", "
 
 
 def _counts(items, groups):
-    counts = {"index": len(items), "unread": len(items)}
+    counts = {"index": len(items), "unread": len(items), "duh": sum(1 for i in items if i.get("duh"))}
     for i in items:
         counts[i["source"]] = counts.get(i["source"], 0) + 1
     for g in groups:
@@ -753,7 +756,9 @@ def _ids_js(items):
     cats = {}
     for i in items:
         cats.setdefault(i["source"], []).append(i.get("ids", [i["id"]]))
-    return "window.ODD_IDS = " + json.dumps(cats, separators=(",", ":")).replace("</", "<\\/") + ";"
+    duh = [i.get("ids", [i["id"]]) for i in items if i.get("duh")]
+    return ("window.ODD_IDS = " + json.dumps(cats, separators=(",", ":")).replace("</", "<\\/") + ";"
+            "window.ODD_DUH = " + json.dumps(duh, separators=(",", ":")).replace("</", "<\\/") + ";")
 
 
 # bottom of every page: No! to everything just scrolled through, without scrolling back
@@ -818,7 +823,9 @@ def build_site(items, sources, groups, out_dir: Path, hidden=0, exclude=()):
              ("maybe", "Maybe! · " + SITE_NAME, items, "maybe", ""),
              ("yes", "Yes! · " + SITE_NAME, items, "yes", ""),
              ("final", "FINAL · " + SITE_NAME, items, "final", ""),
-             ("no", "No! · " + SITE_NAME, items, "no", "")]
+             ("no", "No! · " + SITE_NAME, items, "no", ""),
+             ("duh", "Duh? · " + SITE_NAME, [i for i in items if i.get("duh")], "duh",
+              " · candidates for This Week in Duh: Fark's [Obvious] stories and obvious-sounding headlines")]
     pages += [(g["slug"], f"{g['name']} · " + SITE_NAME,
                [i for i in items if i["source"] in g["sources"]], g["slug"], "")
               for g in groups if len(g["sources"]) > 1]

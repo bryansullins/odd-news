@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.6.0] - 2026-12-12
+
+### Added
+- `luldinator -n`/`--new [DAYS]`: lists stories first seen in the last DAYS days (default 1, today's news), newest first.
+- "Duh?" tab at the end of the sidebar: candidates for This Week in Duh, from every source. It collects stories Fark tagged `[Obvious]` and headlines containing phrases such as "study finds", "experts warn" or "you don't say", set by a new `[duh]` section in `sources.toml` (`tags` and `phrases`). It has its own RSS feed (`duh.xml`) and works in snapshots.
+- `luldinator -d`/`--duh [DAYS]` and `oddnews.py --duh DAYS`: list Duh? candidates first seen in the last DAYS days (default 7), newest first.
+
+### Changed
+- `luldinator --purge` takes DAYS optionally and defaults to 21 (three weeks).
+- The purge minimum is now 14 days (two weeks), in both `luldinator` and `oddnews.py --purge`. Purging 14 to 20 days shows a warning and asks a second time, even with `--yes`.
+- `luldinator` says "1 day" rather than "1 days".
+
 ## [3.5.0] - 2026-12-12
 
 ### Added

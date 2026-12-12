@@ -13,6 +13,20 @@ keep_days = 60
 # but not "trumpet" or "trumped-up"). Changes apply on the next site rebuild.
 exclude = ["Trump", "Vance", "RFK", "Stephen Miller", "Elon", "Musk", "Hegseth", "MAGA"]
 
+# The "Duh?" tab: candidates for This Week in Duh (obvious news). A story is a candidate
+# if Fark gave it one of these tags, or its headline contains one of these phrases
+# (whole words, case-insensitive). Changes apply on the next site rebuild.
+[duh]
+tags = ["Obvious"]
+phrases = [
+  "study finds", "study shows", "study suggests", "study confirms", "studies show",
+  "research shows", "researchers find", "researchers found", "analysis finds",
+  "survey finds", "survey shows", "poll finds", "experts warn", "experts say",
+  "not a good idea", "bad idea", "you don't say", "turns out", "who knew", "shocking, I know",
+  "surprise, surprise", "wait for it", "guess what", "obviously",
+  "warns travelers not to", "warn women not to", "warn people not to", "warns people not to",
+]
+
 # Reddit, via an IFTTT applet that adds each new post in these subreddits to a Google
 # Sheet published to the web as CSV. Each subreddit gets its own tab. The sheet's link
 # goes in sources.local.toml (git-ignored, so it stays out of the public repo):
