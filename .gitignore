@@ -5,3 +5,5 @@ __pycache__/
 refresh.log
 sources.local.toml
 serve.log
+backups/
+purge.log

@@ -1,0 +1,296 @@
+#!/bin/zsh
+# luldinator: command-line control for THE LULDINATOR (odd-news).
+# Symlink this file onto your PATH, e.g. ln -s ~/repos/odd-news/bin/luldinator ~/.local/bin/luldinator
+
+emulate -L zsh
+setopt err_return pipe_fail
+
+REPO=${0:A:h:h}                      # bin/ lives in the repo, so follow the symlink back
+DB=$REPO/oddnews.db
+LOG=$REPO/refresh.log
+BACKUPS=$REPO/backups
+SNAPSHOT=${LULDINATOR_SNAPSHOT:-$HOME/Desktop/odd-news.html}
+SITE_URL=http://localhost:8000/
+MIN_PURGE_DAYS=14        # hard floor: never purge stories first seen less than 2 weeks ago
+SAFE_PURGE_DAYS=21       # default; below this, purge warns and asks again
+DEFAULT_LIST_DAYS=21
+DEFAULT_NEW_DAYS=1
+DEFAULT_DUH_DAYS=7
+AUTO_PURGE_EVERY=13      # --auto-purge skips if a purge ran within this many days
+UV=${commands[uv]:-/opt/homebrew/bin/uv}
+
+usage() {
+  cat <<EOF
+luldinator: THE LULDINATOR, the crazy news aggregator
+
+Usage: luldinator <option>
+
+Options:
+  -h, --help            Show this help.
+  -c, --compile         Fetch the latest stories, rebuild the site and update
+                        $SNAPSHOT.
+  -n, --new [DAYS]      List stories first seen on the Luldinator in the last DAYS
+                        days, newest first (default: $DEFAULT_NEW_DAYS, i.e. today's news).
+  -d, --duh [DAYS]      List "Duh?" candidates for This Week in Duh first seen in
+                        the last DAYS days, newest first (default: $DEFAULT_DUH_DAYS, i.e. this week):
+                        Fark [Obvious] stories and headlines with the phrases in
+                        [duh] in sources.toml, as on the site's Duh? tab.
+  -l, --list [DAYS]     List stories first seen on the Luldinator more than DAYS
+                        days ago, oldest first (default: $DEFAULT_LIST_DAYS, i.e. 3 weeks).
+                        Shows what --purge DAYS would delete.
+  -p, --purge [DAYS]    Delete stories first seen more than DAYS days ago, from the
+                        database and the site (default: $SAFE_PURGE_DAYS, i.e. 3 weeks).
+                        DAYS can never be less than $MIN_PURGE_DAYS (2 weeks); from $MIN_PURGE_DAYS to $(( SAFE_PURGE_DAYS - 1 ))
+                        days it warns and asks a second time. Shows what will go
+                        and asks first. The database is backed up to backups/
+                        before anything is deleted.
+  --auto-purge          Purge stories older than $SAFE_PURGE_DAYS days without asking, but only if
+                        no purge (manual or automatic) has run in the last $AUTO_PURGE_EVERY days.
+                        Run every Sunday by the com.oddnews.purge launchd job, so
+                        it purges every other week.
+  -y, --yes             With --purge or --restore, don't ask for confirmation
+                        (the under-3-weeks purge warning still asks).
+  -b, --backups         List the database backups.
+  -r, --restore [FILE]  Put back a database backup (default: the newest), then
+                        rebuild the site. The current database is backed up first,
+                        so a restore can itself be undone.
+  -o, --open            Open the site in your browser.
+  -s, --status          Last and next scheduled run, story counts, server status.
+
+Examples:
+  luldinator -c
+  luldinator -n           # today's news
+  luldinator --new 7      # the last week
+  luldinator -d           # This Week in Duh candidates
+  luldinator -l           # stories older than 3 weeks
+  luldinator --list 30
+  luldinator -p           # purge stories older than 3 weeks
+  luldinator --purge 30
+  luldinator -r           # undo the last purge
+EOF
+}
+
+oddnews() { (cd "$REPO" && "$UV" run --quiet "$REPO/oddnews.py" "$@") }
+
+days_word() { (( $1 == 1 )) && print "1 day" || print "$1 days" }
+
+confirm() {  # confirm "question" [always] -> returns 0 on y/Y; "always" ignores --yes
+  [[ $yes == 1 && $2 != always ]] && return 0
+  local reply
+  if read -q "reply?$1 [y/N] "; then print; return 0; fi
+  print "\nCancelled."; return 1
+}
+
+cutoff_for() { date -u -v-${1}d +%Y-%m-%dT%H:%M:%S }
+
+need_days() {  # need_days VALUE MIN OPTION
+  if [[ -z $1 || $1 != <-> ]]; then
+    print -u2 "luldinator: $3 needs a whole number of days${2:+ (at least $2)}"; return 2
+  fi
+  if [[ -n $2 ]] && (( $1 < $2 )); then
+    print -u2 "luldinator: $(days_word $1) is too soon; stories must be at least $2 days (2 weeks) old to purge"; return 2
+  fi
+}
+
+backup_db() {  # backup_db REASON -> prints the backup path
+  mkdir -p "$BACKUPS"
+  local file=$BACKUPS/oddnews-$(date +%Y%m%d-%H%M%S)-$1.db
+  sqlite3 "$DB" ".backup '$file'"
+  print -r -- "$file"
+}
+
+do_compile() {
+  oddnews --snapshot "$SNAPSHOT"
+}
+
+do_list() {
+  local days=${1:-$DEFAULT_LIST_DAYS}
+  need_days "$days" "" --list || return
+  local cutoff=$(cutoff_for $days) count
+  count=$(sqlite3 "$DB" "SELECT count(*) FROM items WHERE fetched_at < '$cutoff'")
+  if (( count == 0 )); then
+    print "No stories were first seen more than $(days_word $days) ago (before ${cutoff%T*} UTC)."
+    return 0
+  fi
+  print "$count stories first seen more than $(days_word $days) ago, oldest first:\n"
+  print_stories "fetched_at < '$cutoff'" "fetched_at"
+}
+
+do_new() {
+  local days=${1:-$DEFAULT_NEW_DAYS}
+  need_days "$days" "" --new || return
+  (( days > 0 )) || { print -u2 "luldinator: --new needs at least 1 day"; return 2 }
+  local cutoff=$(cutoff_for $days) count
+  count=$(sqlite3 "$DB" "SELECT count(*) FROM items WHERE fetched_at >= '$cutoff'")
+  if (( count == 0 )); then
+    print "No stories were first seen in the last $(days_word $days)."
+    return 0
+  fi
+  print "$count stories first seen in the last $(days_word $days), newest first:\n"
+  print_stories "fetched_at >= '$cutoff'" "fetched_at DESC"
+}
+
+print_stories() {  # print_stories WHERE ORDER  (times shown in local time)
+  sqlite3 -separator $'\t' "$DB" \
+    "SELECT strftime('%Y-%m-%d %H:%M', fetched_at, 'localtime'), source, title FROM items
+     WHERE $1 ORDER BY $2" |
+  while IFS=$'\t' read -r seen source title; do
+    printf '%s  %-20s %s\n' "$seen" "$source" "$title"
+  done
+}
+
+do_duh() {
+  local days=${1:-$DEFAULT_DUH_DAYS}
+  need_days "$days" "" --duh || return
+  (( days > 0 )) || { print -u2 "luldinator: --duh needs at least 1 day"; return 2 }
+  oddnews --duh "$days"
+}
+
+do_purge() {
+  local days=${1:-$SAFE_PURGE_DAYS}
+  need_days "$days" $MIN_PURGE_DAYS --purge || return
+  local cutoff=$(cutoff_for $days) count range
+  count=$(sqlite3 "$DB" "SELECT count(*) FROM items WHERE fetched_at < '$cutoff'")
+  if (( count == 0 )); then
+    print "Nothing to purge: no stories were first seen more than $(days_word $days) ago (before ${cutoff%T*} UTC)."
+    return 0
+  fi
+  range=$(sqlite3 "$DB" "SELECT substr(min(fetched_at),1,10) || ' to ' || substr(max(fetched_at),1,10) FROM items WHERE fetched_at < '$cutoff'")
+  print "$count stories first seen more than $(days_word $days) ago ($range) will be deleted."
+  print "(See them with: luldinator --list $days)"
+  confirm "Purge them?" || return 1
+  if (( days < SAFE_PURGE_DAYS )); then
+    print "WARNING: $(days_word $days) is less than 3 weeks. This deletes stories that are newer than the usual purge."
+    confirm "Are you sure you want to purge stories only $(days_word $days) old?" always || return 1
+  fi
+  print "Backup: $(backup_db purge)"
+  oddnews --no-fetch --purge "$days" --snapshot "$SNAPSHOT"
+  print "To undo: luldinator --restore"
+}
+
+do_auto_purge() {
+  print "== $(date '+%Y-%m-%d %H:%M') auto-purge"
+  local recent=( $BACKUPS/oddnews-*-purge.db(N.m-$AUTO_PURGE_EVERY) )
+  if (( $#recent )); then
+    print "Skipped: last purge was ${recent[1]:t} (within $AUTO_PURGE_EVERY days)."
+    return 0
+  fi
+  yes=1 do_purge $SAFE_PURGE_DAYS
+}
+
+list_backups() {  # newest first, full paths
+  print -rl -- $BACKUPS/oddnews-*.db(N.om)
+}
+
+do_backups() {
+  local files=( $(list_backups) ) f
+  if (( ! $#files )); then print "No backups yet (one is made before every purge and restore)."; return 0; fi
+  print "Backups in $BACKUPS, newest first:\n"
+  for f in $files; do
+    printf '%-46s %6s stories  %s\n' "${f:t}" \
+      "$(sqlite3 "$f" 'SELECT count(*) FROM items')" "$(du -h "$f" | cut -f1)"
+  done
+}
+
+do_restore() {
+  local file=$1
+  if [[ -z $file ]]; then
+    file=$(list_backups | head -1)
+    [[ -n $file ]] || { print -u2 "luldinator: no backups to restore"; return 1 }
+  elif [[ ! -f $file && -f $BACKUPS/$file ]]; then
+    file=$BACKUPS/$file
+  fi
+  [[ -f $file ]] || { print -u2 "luldinator: no such backup: $1 (see luldinator --backups)"; return 1 }
+  local cur old
+  cur=$(sqlite3 "$DB" 'SELECT count(*) FROM items')
+  old=$(sqlite3 "$file" 'SELECT count(*) FROM items') ||
+    { print -u2 "luldinator: $file isn't a Luldinator database"; return 1 }
+  print "Restore ${file:t} ($old stories) over the current database ($cur stories)?"
+  print "Stories fetched since that backup will be fetched again only if their feeds still carry them."
+  confirm "Restore it?" || return 1
+  print "Backup of the current database: $(backup_db pre-restore)"
+  sqlite3 "$DB" ".restore '$file'"
+  print "Restored ${file:t}."
+  oddnews --no-fetch --snapshot "$SNAPSHOT"
+}
+
+do_open() {
+  if curl -fs -o /dev/null --max-time 2 $SITE_URL; then
+    open $SITE_URL
+  else
+    print "The server isn't responding at $SITE_URL; opening the built files instead."
+    open "$REPO/output/index.html"
+  fi
+}
+
+do_status() {
+  local job uid=$(id -u)
+  if [[ -f $LOG ]]; then
+    local last=$(stat -f %m "$LOG")
+    print "Last run:    $(date -r $last '+%a %b %d %I:%M %p')"
+    print "Next run:    about $(date -r $(( last + 3600 )) '+%I:%M %p') (hourly)"
+    grep -E '^(Site|Snapshot):' "$LOG" | tail -2 | sed 's/^/             /'
+  else
+    print "Last run:    never (no $LOG)"
+  fi
+  print "Database:    $(sqlite3 "$DB" "SELECT count(*) || ' stories, ' || sum(fetched_at >= strftime('%Y-%m-%dT%H:%M:%S','now','-1 day')) || ' new in the last 24h, oldest first seen ' || substr(min(fetched_at),1,10) FROM items")"
+  local lastpurge=( $BACKUPS/oddnews-*-purge.db(N.om[1]) )
+  if (( $#lastpurge )); then
+    print "Last purge:  $(date -r $(stat -f %m $lastpurge[1]) '+%a %b %d %I:%M %p')"
+  else
+    print "Last purge:  never"
+  fi
+  for job in refresh serve purge; do
+    if launchctl print gui/$uid/com.oddnews.$job &>/dev/null; then
+      printf '%-13s%s\n' "Job $job:" loaded
+    else
+      printf '%-13s%s\n' "Job $job:" "NOT loaded"
+    fi
+  done
+  if curl -fs -o /dev/null --max-time 2 $SITE_URL; then
+    print "Site:        up at $SITE_URL"
+  else
+    print "Site:        not responding at $SITE_URL"
+  fi
+}
+
+(( $# == 0 )) && { usage; return 0 }
+
+local action= arg= yes=0
+while (( $# )); do
+  case $1 in
+    -h|--help)    usage; return 0 ;;
+    -c|--compile) action=compile ;;
+    -s|--status)  action=status ;;
+    -o|--open)    action=open ;;
+    -b|--backups) action=backups ;;
+    -y|--yes)     yes=1 ;;
+    --auto-purge) action=auto-purge ;;
+    -p|--purge)   action=purge; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
+    --purge=*)    action=purge; arg=${1#*=} ;;
+    -n|--new)     action=new; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
+    --new=*)      action=new; arg=${1#*=} ;;
+    -d|--duh)     action=duh; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
+    --duh=*)      action=duh; arg=${1#*=} ;;
+    -l|--list)    action=list; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
+    --list=*)     action=list; arg=${1#*=} ;;
+    -r|--restore) action=restore; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
+    --restore=*)  action=restore; arg=${1#*=} ;;
+    *) print -u2 "luldinator: unknown option '$1'\n"; usage >&2; return 2 ;;
+  esac
+  shift
+done
+
+case $action in
+  compile) do_compile ;;
+  list)    do_list "$arg" ;;
+  new)     do_new "$arg" ;;
+  duh)     do_duh "$arg" ;;
+  purge)   do_purge "$arg" ;;
+  auto-purge) do_auto_purge ;;
+  backups) do_backups ;;
+  restore) do_restore "$arg" ;;
+  open)    do_open ;;
+  status)  do_status ;;
+  *)       usage ;;
+esac

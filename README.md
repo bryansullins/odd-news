@@ -66,7 +66,7 @@ Only stories published in the last 7 days are fetched and shown, read or not (`[
 All output goes to `output/`:
 
 - An All page with every source merged newest-first, an Unread page, a page per category tab (see [Category tabs](#category-tabs)) and one per source. Categories are in a sidebar with the number of stories in each (a swipeable row at the top on narrow screens). The count also shows your reading progress: `25` means none read, `3/25` means 3 of 25 read, and a greyed-out `✓ 25` means the whole category is read. A shared `ids.js` file lists every category's stories so each page can show progress for all of them. Each story shows a source badge, tag, author, age, link, a short summary, thumbnail and comment count where the source provides them. Thumbnails are linked from the news sites, not downloaded or copied. When a feed has no separate image or summary, they're taken from the story's content. Fark's feed has no images, so each new Fark story's preview image is looked up on its Fark comments page (a few at a time, once per story; Fark's image links expire after about a week and are looked up again when they do). Google News feeds don't include images.
-- RSS feeds: `all.xml` plus one per source and one per category tab. These have the filter applied too.
+- RSS feeds: `all.xml` plus one per source, one per category tab and `duh.xml` for the Duh? tab. These have the filter applied too.
 - The site is titled "THE LULDINATOR", with "THE CRAZY NEWS AGGREGATOR" under it (`SITE_NAME` and `SITE_TAGLINE` in `site_builder.py`); the RSS feeds use the same name. It uses The Liquored Up Low Down's look: black and white, the podcast logo (`assets/luld-logo.png`) in the header, and condensed Didone display type (Oranienbaum from Google Fonts, falling back to Bodoni/Didot offline). Thumbnails are grayscale until hovered.
 - **Search:** the box at the top of each page filters that page's stories as you type, matching headlines, summaries, sources, tags, authors and sites. Each word matches the start of a word, so `man` finds "manhunt" but not "woman". The search stays in place as you switch categories, so switch to All to search everything; Esc clears it. Counts, "Mark All As Read" and "No! to the rest" apply to just the matching stories. It understands:
   - `florida man`: stories with both words (same as `florida AND man`)
@@ -77,6 +77,7 @@ All output goes to `output/`:
 
   `AND`, `OR` and `NOT` only count in capitals, so a lowercase "not" is searched for as a word. `AND` binds tighter than `OR`, so `florida OR texas -woman` means Florida stories, plus Texas ones without "woman".
 - **Unread tab:** the first of the decision steps under the search bar lists every story you haven't decided on yet, from all sources, and its count is how many are left. A story you decide on there is dimmed but stays until you leave the tab, so a misclick can be undone. When everything is decided it shows "All caught up."
+- **Duh? tab:** the last tab in the sidebar collects candidates for This Week in Duh (obvious news) from every source: stories Fark tagged `[Obvious]`, plus any headline containing a phrase from `[duh] phrases` in `sources.toml`, such as "study finds", "experts warn", "you don't say", "turns out" or "not a good idea" (whole words, case-insensitive). `[duh] tags` sets which tags count. It's a rough guess for you to choose from, not a verdict: decide on its stories as on any other page. It has its own RSS feed, `duh.xml`, and works in snapshots too. Changes to the lists apply on the next site rebuild.
 - **NEW! label:** unread stories that reached the site since your last visit get a green "NEW!". A visit is a browser tab session, so moving between pages keeps the labels; your first visit labels the last 24 hours. The label goes away once a story is read.
 - **Read tracking:** a story is read once you decide on it (No!, Maybe! or Yes!, below). Opening its headline doesn't count, so a story stays in Unread until you've decided. Read stories are dimmed and struck through, and "Hide read" hides them. Read status is saved in your browser (localStorage) by story ID, so it survives refreshes and rebuilds for as long as a story is in the one-week window. A deduplicated story stays read whichever source's copy is shown. It's per browser and per device, and per way of opening the site: `http://localhost:8000/` and the `output/index.html` file keep separate lists, so open it the same way each time. It works in snapshots too.
 - **No!, Maybe! and Yes!:** each story has three decision buttons: a bright red "No!", a dark yellow "Maybe!" and a green "Yes!" (the NEW! color). One click decides and marks the story read; a story has at most one decision, and clicking the one that's on takes it off and marks the story unread again. Picks made before these buttons marked stories read are marked read when a page loads. The decision steps under the search bar run left to right, Unread → Maybe! → Yes! → FINAL, with a No! tab set apart at the end for finding and rescuing rejected stories; the current step is filled in its button's color. The Maybe! and Yes! tabs list the stories picked for them, and FINAL lists both together as a ranking you set: each story shows its rank (#1, #2, …), and you can drag it to a new spot or move it with its ▲/▼ buttons (which also work on a phone). New picks join at the bottom, Yes! ahead of Maybe!, and taking a pick off drops it from the ranking. Their counts are how many stories are picked. Picks and the ranking are saved in your browser like read status (per browser, per device, and for as long as a story is in the one-week window), and work in snapshots too. Stories in these tabs aren't dimmed or struck through, and stay listed even with "Hide read" on.
@@ -103,9 +104,40 @@ Install [uv](https://docs.astral.sh/uv/). The only dependency (`feedparser`) is 
 ./oddnews.py --serve --open         # also open the site in your browser
 ./oddnews.py --snapshot ~/Desktop/odd-news.html   # also save a single-file copy to share
 ./oddnews.py --no-fetch --serve    # rebuild from the database without fetching first
+./oddnews.py --no-fetch --purge 30 # delete stories first seen over 30 days ago (minimum 14), then rebuild
 ```
 
 If a scheduled refresh fails while serving (for example, a typo in `sources.toml`), the error is printed, the last good site keeps being served, and the next refresh tries again.
+
+### The `luldinator` command
+
+`bin/luldinator` is a zsh command for running the site from anywhere. Install it once by linking it onto your PATH:
+
+```sh
+ln -s ~/repos/odd-news/bin/luldinator ~/.local/bin/luldinator
+```
+
+Run `luldinator` by itself (or with `-h` / `--help`) to see its options:
+
+| Option | What it does |
+|---|---|
+| `-h`, `--help` | Shows the options. |
+| `-c`, `--compile` | Fetches the latest stories, rebuilds the site and updates `~/Desktop/odd-news.html` (the same thing the hourly job does). |
+| `-n`, `--new [DAYS]` | Lists stories first seen on the Luldinator in the last `DAYS` days (default 1, today's news), newest first, with the time first seen, source and headline. |
+| `-d`, `--duh [DAYS]` | Lists Duh? candidates for This Week in Duh first seen in the last `DAYS` days (default 7), newest first: the same rules as the site's Duh? tab (see [What it builds](#what-it-builds)), except that the tab goes by when a story was published and this goes by when it was first seen. `oddnews.py --duh DAYS` does the same. |
+| `-l`, `--list [DAYS]` | Lists stories first seen on the Luldinator more than `DAYS` days ago (default 21, three weeks), oldest first, with the date, source and headline. It shows exactly what `--purge DAYS` would delete. |
+| `-p`, `--purge [DAYS]` | Deletes stories first seen more than `DAYS` days ago (default 21, three weeks), from the database and the site, then rebuilds the site and the Desktop snapshot. It never purges stories first seen less than 14 days (two weeks) ago; for 14 to 20 days it shows a warning and asks a second time, even with `-y`. It says how many stories will go and asks before deleting; add `-y` / `--yes` to skip that first question. The database is always backed up to `backups/` first. |
+| `--auto-purge` | Purges stories first seen more than 21 days ago without asking (with the usual backup), but only if no purge has run in the last 13 days. The every-other-week purge job runs this; see [Automatic purge every other week](#automatic-purge-every-other-week-macos). |
+| `-b`, `--backups` | Lists the backups in `backups/`, newest first, with their story counts. |
+| `-r`, `--restore [FILE]` | Puts back a backup (by default the newest, so `luldinator -r` undoes the last purge), after asking, then rebuilds the site and the Desktop snapshot. `FILE` can be a name from `--backups` or a path. The current database is backed up first, so a restore can be undone too. `-y` skips the question. |
+| `-o`, `--open` | Opens the site at http://localhost:8000/ in your browser, or the built `output/index.html` if the server isn't running. |
+| `-s`, `--status` | Shows when the hourly job last ran and should run next, story counts, when the last purge was, whether the three launchd jobs are loaded, and whether the site is up at http://localhost:8000/. |
+
+Backups are named `oddnews-<date>-<time>-purge.db` or `-pre-restore.db`, are git-ignored, and are never deleted automatically. Delete old ones yourself when you no longer need them.
+
+"First seen" is when the Luldinator first fetched a story, not when the source published it. Purged stories don't come back: a feed's stories older than the one-week window are skipped when fetching. Purging is separate from the automatic cleanup, which still deletes stories published more than `keep_days` (60) days ago.
+
+`oddnews.py --purge DAYS` does the same deletion without asking, before fetching (add `--no-fetch` to skip fetching).
 
 ### Automatic hourly refresh (macOS)
 
@@ -115,6 +147,16 @@ A launchd job, `~/Library/LaunchAgents/com.oddnews.refresh.plist`, runs `oddnews
 launchctl kickstart gui/$(id -u)/com.oddnews.refresh       # run it now
 launchctl bootout gui/$(id -u)/com.oddnews.refresh         # turn it off
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oddnews.refresh.plist   # turn it back on
+```
+
+### Automatic purge every other week (macOS)
+
+A third launchd job, `~/Library/LaunchAgents/com.oddnews.purge.plist`, runs `luldinator --auto-purge` every Sunday at 3 AM (or when the Mac wakes, if it was asleep). That purges stories first seen more than 3 weeks ago, backing up the database to `backups/` first, but skips the run if any purge, manual or automatic, happened in the last 13 days. So it purges every other week, and a manual purge pushes the next automatic one back. Its output goes to `purge.log` in this folder (git-ignored), and `luldinator -s` shows when the last purge was. Undo a purge with `luldinator -r`.
+
+```sh
+launchctl kickstart gui/$(id -u)/com.oddnews.purge         # run it now (still skips if a purge was recent)
+launchctl bootout gui/$(id -u)/com.oddnews.purge           # turn it off
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.oddnews.purge.plist   # turn it back on
 ```
 
 ### Always-on server (macOS)

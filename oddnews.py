@@ -45,6 +45,9 @@ LOCAL_SOURCES_FILE = ROOT / "sources.local.toml"  # git-ignored: private links (
 USER_AGENT = "odd-news/3.0 (personal news aggregator)"
 MAX_AGE_DAYS = 14  # overridden by [site] max_age_days in sources.toml
 KEEP_DAYS = 60  # overridden by [site] keep_days: stories older than this are deleted
+DUH_TAGS = ["Obvious"]  # overridden by [duh] tags: Fark tags that mark a story "Duh?"
+DUH_PHRASES = []  # overridden by [duh] phrases: headline phrases that mark a story "Duh?"
+MIN_PURGE_DAYS = 14  # --purge never deletes stories first seen less than two weeks ago
 
 
 def keep_cutoff():
@@ -89,9 +92,11 @@ def load_sources():
          "kind": "sheet", "sheet_url": sheet["url"], "timezone": sheet.get("timezone", "UTC")}
         for sub in sheet.get("subreddits", []) if sheet.get("url")
     ] + cfg.get("feeds", [])
-    global MAX_AGE_DAYS, KEEP_DAYS
+    global MAX_AGE_DAYS, KEEP_DAYS, DUH_TAGS, DUH_PHRASES
     MAX_AGE_DAYS = cfg.get("site", {}).get("max_age_days", MAX_AGE_DAYS)
     KEEP_DAYS = cfg.get("site", {}).get("keep_days", KEEP_DAYS)
+    DUH_TAGS = cfg.get("duh", {}).get("tags", DUH_TAGS)
+    DUH_PHRASES = cfg.get("duh", {}).get("phrases", DUH_PHRASES)
     return sources, cfg.get("filter", {}).get("exclude", []), load_groups(cfg, sources)
 
 
@@ -113,6 +118,19 @@ def load_groups(cfg, sources):
     groups += [{"slug": s["slug"], "name": s["name"], "sources": [s["slug"]]}
                for s in sources if s["slug"] not in placed]
     return groups
+
+
+def duh_matcher(tags, phrases):
+    """True for a "Duh?" candidate (This Week in Duh): a story with one of these tags
+    (Fark's [Obvious]) or a headline containing one of these phrases (whole words, any case)."""
+    tagset = {t.lower() for t in tags}
+    pattern = re.compile(r"\b(?:" + "|".join(re.escape(p) for p in phrases) + r")\b",
+                         re.IGNORECASE) if phrases else None
+
+    def matches(item):
+        return ((item.get("tag") or "").lower() in tagset
+                or bool(pattern and pattern.search(item["title"].replace("\u2019", "'"))))
+    return matches
 
 
 def exclude_matcher(words):
@@ -412,8 +430,12 @@ def write_feed(items, slug, name, link, max_items=100):
 
 def build(db, sources, exclude, groups, snapshot=None):
     items, hidden = visible_items(db, sources, exclude)
+    is_duh = duh_matcher(DUH_TAGS, DUH_PHRASES)
+    for i in items:
+        i["duh"] = is_duh(i)
     OUTPUT_DIR.mkdir(exist_ok=True)
     write_feed(items, "all", SITE_TITLE, "http://localhost/")
+    write_feed([i for i in items if i["duh"]], "duh", f"Duh? · {SITE_NAME}", "http://localhost/")
     for s in sources:
         write_feed([i for i in items if i["source"] == s["slug"]], s["slug"], s["name"], s["url"])
     for g in groups:
@@ -427,10 +449,53 @@ def build(db, sources, exclude, groups, snapshot=None):
         print(f"Snapshot: {path} ({path.stat().st_size // 1024} KB)")
 
 
+def purge(db, days):
+    """Delete stories first seen (fetched_at) more than `days` days ago. Returns the count."""
+    if days < MIN_PURGE_DAYS:
+        raise SystemExit(f"--purge: {days} days is too soon; the minimum is {MIN_PURGE_DAYS} days (2 weeks)")
+    cutoff = datetime.fromtimestamp(time.time() - days * 86400, timezone.utc).isoformat()
+    deleted = db.execute("DELETE FROM items WHERE fetched_at < ?", (cutoff,)).rowcount
+    db.commit()
+    print(f"Database: purged {deleted} stories first seen more than {days} days ago")
+    return deleted
+
+
+def list_duh(days):
+    """Print "Duh?" candidates first seen in the last `days` days, newest first (no rebuild)."""
+    sources, exclude, _ = load_sources()
+    names = {s["slug"]: s["name"] for s in sources}
+    is_duh, is_excluded = duh_matcher(DUH_TAGS, DUH_PHRASES), exclude_matcher(exclude)
+    cutoff = datetime.fromtimestamp(time.time() - days * 86400, timezone.utc).isoformat()
+    db = open_db()
+    try:
+        rows = [dict(r) for r in db.execute(
+            "SELECT * FROM items WHERE fetched_at >= ? ORDER BY fetched_at DESC", (cutoff,))]
+    finally:
+        db.close()
+    found, seen = [], set()
+    for item in rows:
+        key = re.sub(r"\W+", " ", item["title"].lower()).strip()
+        if item["source"] in names and key not in seen and is_duh(item) and not is_excluded(item):
+            seen.add(key)
+            found.append(item)
+    span = "1 day" if days == 1 else f"{days} days"
+    if not found:
+        print(f"No Duh? candidates first seen in the last {span}.")
+        return
+    print(f"{len(found)} Duh? candidates first seen in the last {span}, newest first:\n")
+    for item in found:
+        seen_at = datetime.fromisoformat(item["fetched_at"]).astimezone().strftime("%Y-%m-%d %H:%M")
+        tag = f"[{item['tag']}] " if item.get("tag") else ""
+        print(f"{seen_at}  {item['source']:<20} {tag}{item['title']}")
+
+
 def run_once(args):
     sources, exclude, groups = load_sources()
     db = open_db()
     try:
+        if getattr(args, "purge", None) is not None:
+            purge(db, args.purge)
+            args.purge = None  # only once, not on every --serve refresh
         if not args.no_fetch:
             gather(db, sources)
         build(db, sources, exclude, groups, args.snapshot)
@@ -448,8 +513,14 @@ def main():
     parser.add_argument("--open", action="store_true", help="with --serve, open the site in a browser")
     parser.add_argument("--refresh", type=int, default=30, metavar="MIN",
                         help="with --serve, re-fetch every MIN minutes (0 = never; default 30)")
+    parser.add_argument("--purge", type=int, metavar="DAYS",
+                        help=f"first delete stories first seen more than DAYS days ago (minimum {MIN_PURGE_DAYS})")
+    parser.add_argument("--duh", type=int, metavar="DAYS",
+                        help="only list Duh? candidates first seen in the last DAYS days, then exit")
     args = parser.parse_args()
 
+    if args.duh is not None:
+        return list_duh(max(args.duh, 1))
     run_once(args)
     if not args.serve:
         return
