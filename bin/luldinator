@@ -16,6 +16,7 @@ SAFE_PURGE_DAYS=21       # default; below this, purge warns and asks again
 DEFAULT_LIST_DAYS=21
 DEFAULT_NEW_DAYS=1
 DEFAULT_DUH_DAYS=7
+AUTO_PURGE_EVERY=13      # --auto-purge skips if a purge ran within this many days
 UV=${commands[uv]:-/opt/homebrew/bin/uv}
 
 usage() {
@@ -43,6 +44,10 @@ Options:
                         days it warns and asks a second time. Shows what will go
                         and asks first. The database is backed up to backups/
                         before anything is deleted.
+  --auto-purge          Purge stories older than $SAFE_PURGE_DAYS days without asking, but only if
+                        no purge (manual or automatic) has run in the last $AUTO_PURGE_EVERY days.
+                        Run every Sunday by the com.oddnews.purge launchd job, so
+                        it purges every other week.
   -y, --yes             With --purge or --restore, don't ask for confirmation
                         (the under-3-weeks purge warning still asks).
   -b, --backups         List the database backups.
@@ -163,6 +168,16 @@ do_purge() {
   print "To undo: luldinator --restore"
 }
 
+do_auto_purge() {
+  print "== $(date '+%Y-%m-%d %H:%M') auto-purge"
+  local recent=( $BACKUPS/oddnews-*-purge.db(N.m-$AUTO_PURGE_EVERY) )
+  if (( $#recent )); then
+    print "Skipped: last purge was ${recent[1]:t} (within $AUTO_PURGE_EVERY days)."
+    return 0
+  fi
+  yes=1 do_purge $SAFE_PURGE_DAYS
+}
+
 list_backups() {  # newest first, full paths
   print -rl -- $BACKUPS/oddnews-*.db(N.om)
 }
@@ -219,7 +234,13 @@ do_status() {
     print "Last run:    never (no $LOG)"
   fi
   print "Database:    $(sqlite3 "$DB" "SELECT count(*) || ' stories, ' || sum(fetched_at >= strftime('%Y-%m-%dT%H:%M:%S','now','-1 day')) || ' new in the last 24h, oldest first seen ' || substr(min(fetched_at),1,10) FROM items")"
-  for job in refresh serve; do
+  local lastpurge=( $BACKUPS/oddnews-*-purge.db(N.om[1]) )
+  if (( $#lastpurge )); then
+    print "Last purge:  $(date -r $(stat -f %m $lastpurge[1]) '+%a %b %d %I:%M %p')"
+  else
+    print "Last purge:  never"
+  fi
+  for job in refresh serve purge; do
     if launchctl print gui/$uid/com.oddnews.$job &>/dev/null; then
       printf '%-13s%s\n' "Job $job:" loaded
     else
@@ -244,6 +265,7 @@ while (( $# )); do
     -o|--open)    action=open ;;
     -b|--backups) action=backups ;;
     -y|--yes)     yes=1 ;;
+    --auto-purge) action=auto-purge ;;
     -p|--purge)   action=purge; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
     --purge=*)    action=purge; arg=${1#*=} ;;
     -n|--new)     action=new; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
@@ -265,6 +287,7 @@ case $action in
   new)     do_new "$arg" ;;
   duh)     do_duh "$arg" ;;
   purge)   do_purge "$arg" ;;
+  auto-purge) do_auto_purge ;;
   backups) do_backups ;;
   restore) do_restore "$arg" ;;
   open)    do_open ;;

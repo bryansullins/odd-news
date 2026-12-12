@@ -6,3 +6,4 @@ refresh.log
 sources.local.toml
 serve.log
 backups/
+purge.log
