@@ -220,7 +220,18 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const read = new Set(store.get(READ_KEY, []));
-const save = () => store.set(READ_KEY, [...read].slice(-20000));
+// The served site also sends its read marks and decisions to the local server (stored in
+// oddnews.db), so `luldinator --purge-read` knows what's read. Snapshots and pages opened
+// as files don't. Each send replaces the last, so the browser used last is the one counted.
+let syncTimer = 0;
+function sync() {
+  if (!window.ODD_SYNC || !location.protocol.startsWith("http")) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => fetch("api/marks", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({read: [...read], picks: store.get("oddnews-picks", {})})}).catch(() => {}), 500);
+}
+const save = () => { store.set(READ_KEY, [...read].slice(-20000)); sync(); };
 // stories on screen: not filtered out by a snapshot tab, the search, or the Unread tab
 const shown = () => [...document.querySelectorAll(".post")].filter(p =>
   !p.hidden && !p.classList.contains("nomatch") && !p.classList.contains("wasread")
@@ -242,7 +253,7 @@ const ids = p => JSON.parse(p.dataset.ids);
 // read; taking the decision off marks it unread again.
 const PICK_KEY = "oddnews-picks", PICK_TABS = ["maybe", "yes", "final", "no"];
 const picks = store.get(PICK_KEY, {});
-const savePicks = () => store.set(PICK_KEY, picks);
+const savePicks = () => { store.set(PICK_KEY, picks); sync(); };
 const pickOf = p => ids(p).map(i => picks[i]).find(Boolean) || "";
 const setPick = (p, v) => ids(p).forEach(i => v ? picks[i] = v : delete picks[i]);
 const groupPick = g => g.map(i => picks[i]).find(Boolean) || "";
@@ -573,7 +584,7 @@ if (searchBox) {
 // a decided story is always read (picks made before 3.4.0 could be unread)
 const undecidedRead = [...document.querySelectorAll(".post")].filter(p => pickOf(p) && !isRead(p));
 undecidedRead.forEach(p => mark(p, true));
-if (undecidedRead.length) save();
+if (undecidedRead.length) save(); else sync();  // the database gets this browser's marks on every visit
 setHide(store.get(HIDE_KEY, false));
 freezeUnread();
 if (pickTab() === "final") rankPosts();
@@ -714,7 +725,7 @@ def _page(title, active, groups, counts, posts_html, info_html, generated, snaps
         script = f"<script>{ids_js}</script><script>{READ_JS}{SNAPSHOT_JS}</script>"
     else:
         logo, css = LOGO.name, '<link rel="stylesheet" href="style.css">'
-        script = f'<script src="ids.js?v={ids_js}"></script><script>{READ_JS}</script>'
+        script = f'<script src="ids.js?v={ids_js}"></script><script>window.ODD_SYNC = true;{READ_JS}</script>'
 
     body = posts_html or '<p class="empty">No stories yet. Run <code>./oddnews.py</code>.</p>'
     return f"""<!DOCTYPE html>

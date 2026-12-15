@@ -47,12 +47,22 @@ Options:
                         days it warns and asks a second time. Shows what will go
                         and asks first. The database is backed up to backups/
                         before anything is deleted.
+  --purge-read          Delete every story you've read on the site, however new or
+                        old, except ones marked Maybe? or Yes! (so FINAL stays).
+                        Read marks come from the site at $SITE_URL, which sends
+                        them as you read (not from snapshots or opened files).
+                        Deleted stories aren't fetched again, and their copies
+                        from other sources stay hidden. Shows what will go and
+                        always asks first, even with --yes; backs up the database
+                        first, so luldinator --restore undoes it. No short option,
+                        so it can't be mistaken for -p.
+  --list-read           List what --purge-read would delete.
   --auto-purge          Purge stories older than $SAFE_PURGE_DAYS days without asking, but only if
                         no purge (manual or automatic) has run in the last $AUTO_PURGE_EVERY days.
                         Run every Sunday by the com.oddnews.purge launchd job, so
                         it purges every other week.
   -y, --yes             With --purge or --restore, don't ask for confirmation
-                        (the under-3-weeks purge warning still asks).
+                        (the under-3-weeks purge warning and --purge-read still ask).
   -b, --backups         List the database backups.
   -r, --restore [FILE]  Put back a database backup (default: the newest), then
                         rebuild the site. The current database is backed up first,
@@ -72,6 +82,8 @@ Examples:
   luldinator --list 30
   luldinator -p           # purge stories older than 3 weeks
   luldinator --purge 30
+  luldinator --list-read  # what --purge-read would delete
+  luldinator --purge-read # delete read stories, keeping Maybe? and Yes!
   luldinator -r           # undo the last purge
 EOF
 }
@@ -174,6 +186,24 @@ do_purge() {
   print "To undo: luldinator --restore"
 }
 
+do_list_read() {
+  oddnews --list-read
+}
+
+do_purge_read() {
+  local rc=0
+  oddnews --list-read 15 || rc=$?
+  (( rc == 3 )) && return 0   # nothing to purge (already explained)
+  (( rc == 0 )) || return $rc
+  print "\nThese will be deleted from the database and the site, and won't be fetched again."
+  print "Only read marks the site has sent count: if you read in another browser or a snapshot,"
+  print "open $SITE_URL there first."
+  confirm "Purge all read stories (except Maybe? and Yes!)?" always || return 1
+  print "Backup: $(backup_db purge-read)"
+  oddnews --no-fetch --purge-read --snapshot "$SNAPSHOT"
+  print "To undo: luldinator --restore"
+}
+
 do_auto_purge() {
   print "== $(date '+%Y-%m-%d %H:%M') auto-purge"
   local recent=( $BACKUPS/oddnews-*-purge.db(N.m-$AUTO_PURGE_EVERY) )
@@ -259,6 +289,12 @@ do_status() {
   else
     print "Last purge:  never"
   fi
+  local synced=$(sqlite3 "$DB" "SELECT strftime('%s', max(synced_at)) || ' ' || sum(read) FROM marks" 2>/dev/null)
+  if [[ -n ${synced%% *} ]]; then
+    print "Read marks:  ${synced#* } sent by the site $(date -r ${synced%% *} '+%a %b %d %I:%M %p') (for --purge-read)"
+  else
+    print "Read marks:  none sent yet (open $SITE_URL)"
+  fi
   local lastdrive=( $DRIVE_DIR/oddnews-*-drive.db(N.om[1]) )
   if (( $#lastdrive )); then
     print "Drive backup: $(date -r $(stat -f %m $lastdrive[1]) '+%a %b %d %I:%M %p')"
@@ -291,6 +327,8 @@ while (( $# )); do
     -b|--backups) action=backups ;;
     -y|--yes)     yes=1 ;;
     --auto-purge) action=auto-purge ;;
+    --purge-read) action=purge-read ;;
+    --list-read)  action=list-read ;;
     --drive-backup) action=drive-backup ;;
     -p|--purge)   action=purge; if [[ -n $2 && $2 != -* ]]; then arg=$2; shift; fi ;;
     --purge=*)    action=purge; arg=${1#*=} ;;
@@ -314,6 +352,8 @@ case $action in
   duh)     do_duh "$arg" ;;
   purge)   do_purge "$arg" ;;
   auto-purge) do_auto_purge ;;
+  purge-read) do_purge_read ;;
+  list-read)  do_list_read ;;
   drive-backup) do_drive_backup ;;
   backups) do_backups ;;
   restore) do_restore "$arg" ;;

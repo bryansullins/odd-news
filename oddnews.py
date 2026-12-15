@@ -13,6 +13,7 @@ import argparse
 import calendar
 import csv
 import io
+import json
 import re
 import sqlite3
 import sys
@@ -75,8 +76,23 @@ CREATE TABLE IF NOT EXISTS items (
     image          TEXT,               -- thumbnail URL (linked, not downloaded)
     tag            TEXT,               -- e.g. Fark's [Dumbass]
     fetched_at     TEXT NOT NULL
-)
+);
+-- read marks and decisions, sent by the site (localhost only) so --purge-read knows what's read
+CREATE TABLE IF NOT EXISTS marks (
+    id         TEXT PRIMARY KEY,       -- a story id, as on the site
+    read       INTEGER NOT NULL,       -- 1 = read
+    pick       TEXT,                   -- 'no', 'maybe', 'yes' or NULL (no decision)
+    synced_at  TEXT NOT NULL
+);
+-- stories deleted by --purge-read: never fetched again, and copies of them stay hidden
+CREATE TABLE IF NOT EXISTS purged (
+    id         TEXT PRIMARY KEY,
+    title_key  TEXT,                   -- dedupe keys (see dedupe_keys)
+    url_key    TEXT,
+    purged_at  TEXT NOT NULL
+);
 """
+KEPT_PICKS = ("maybe", "yes")  # --purge-read never deletes these (they make up FINAL)
 
 
 # --- config -----------------------------------------------------------------
@@ -155,9 +171,9 @@ def exclude_matcher(words):
 def open_db():
     if LEGACY_DB_PATH.exists() and not DB_PATH.exists():
         LEGACY_DB_PATH.rename(DB_PATH)
-    db = sqlite3.connect(DB_PATH)
+    db = sqlite3.connect(DB_PATH, timeout=15)  # the server and the hourly job can both write
     db.row_factory = sqlite3.Row
-    db.execute(SCHEMA)
+    db.executescript(SCHEMA)
     # migrate the 1.x reddit-only table
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='posts'").fetchone():
         db.execute("""
@@ -172,6 +188,8 @@ def open_db():
 
 def upsert(db, item):
     """Insert a new item, or refresh the counters of a known one. Returns True if new."""
+    if db.execute("SELECT 1 FROM purged WHERE id=?", (item["id"],)).fetchone():
+        return False  # deleted by --purge-read: don't bring it back
     exists = db.execute("SELECT 1 FROM items WHERE id=?", (item["id"],)).fetchone()
     db.execute(
         """INSERT INTO items VALUES (:id, :source, :title, :author, :created_utc, :score,
@@ -309,6 +327,9 @@ def gather(db, sources):
                 "discussion_url", "Fark")
     fill_images(db, [s["slug"] for s in sources if s.get("kind") == "sheet"], "url", "Reddit")
     pruned = db.execute("DELETE FROM items WHERE created_utc < ?", (keep_cutoff(),)).rowcount
+    # a purged story this old is past every feed's window, so it can't come back
+    db.execute("DELETE FROM purged WHERE purged_at < ?",
+               (datetime.fromtimestamp(keep_cutoff(), timezone.utc).isoformat(),))
     db.commit()
     if pruned:
         print(f"Database: deleted {pruned} stories older than {max(KEEP_DAYS, MAX_AGE_DAYS)} days")
@@ -366,6 +387,16 @@ def fill_images(db, slugs, page_field, label, max_per_run=300):
 
 # --- output -----------------------------------------------------------------
 
+def dedupe_keys(item):
+    """The same headline or the same story link means the same story. `url` must already
+    have been through safe_url. Returns (title key, url key or None)."""
+    title = "t:" + re.sub(r"\W+", " ", item["title"].lower()).strip()
+    if not item["url"]:
+        return title, None
+    link = re.sub(r"[?&](utm_[^&#]*|fbclid=[^&#]*)|#.*$", "", item["url"].lower())
+    return title, "u:" + re.sub(r"^https?://(www\.)?|/$", "", link)
+
+
 def visible_items(db, sources, exclude):
     names = {s["slug"]: s["name"] for s in sources}
     # per-feed "skip_titles": phrases that drop a feed's own filler (e.g. Fark's word of the day)
@@ -379,6 +410,8 @@ def visible_items(db, sources, exclude):
              for s in sources if s.get("need_titles")}
     hidden, shown, seen = 0, [], {}  # dedupe key -> the story shown for it
     is_excluded = exclude_matcher(exclude)
+    # copies of stories deleted by --purge-read (e.g. the same story from another source)
+    gone = {k for row in db.execute("SELECT title_key, url_key FROM purged") for k in row if k}
     rows = db.execute("SELECT * FROM items WHERE created_utc >= ? ORDER BY created_utc DESC",
                       (max_age_cutoff(),))
     for row in rows:
@@ -396,10 +429,9 @@ def visible_items(db, sources, exclude):
         for key in ("url", "discussion_url", "image"):  # only http(s) reaches the site/feeds
             item[key] = safe_url(item[key])
         # always deduplicate: the same headline or the same story link is shown once
-        keys = {"t:" + re.sub(r"\W+", " ", item["title"].lower()).strip()}
-        if item["url"]:
-            link = re.sub(r"[?&](utm_[^&#]*|fbclid=[^&#]*)|#.*$", "", item["url"].lower())
-            keys.add("u:" + re.sub(r"^https?://(www\.)?|/$", "", link))
+        keys = {k for k in dedupe_keys(item) if k}
+        if keys & gone:
+            continue
         if first := next((seen[k] for k in keys if k in seen), None):
             # a copy of a story already shown: remember its id too, so a "read" mark
             # sticks whichever copy ends up being shown after later refreshes
@@ -463,6 +495,110 @@ def purge(db, days):
     return deleted
 
 
+def read_targets(db):
+    """Stories --purge-read deletes: read on the site (as last synced), any age, except
+    those marked Maybe? or Yes!, or copies of one (the same headline or link)."""
+    rows = [dict(r) for r in db.execute(
+        """SELECT i.*, m.pick FROM items i JOIN marks m ON m.id = i.id WHERE m.read
+           ORDER BY i.fetched_at""")]
+    kept = set()
+    for r in db.execute(f"""SELECT i.title, i.url FROM items i JOIN marks m ON m.id = i.id
+                            WHERE m.pick IN ({",".join("?" * len(KEPT_PICKS))})""", KEPT_PICKS):
+        kept.update(k for k in dedupe_keys({"title": r["title"], "url": safe_url(r["url"])}) if k)
+    return [r for r in rows if r["pick"] not in KEPT_PICKS
+            and not kept & set(dedupe_keys({**r, "url": safe_url(r["url"])}))]
+
+
+def last_sync(db):
+    stamp = db.execute("SELECT max(synced_at) FROM marks").fetchone()[0]
+    return datetime.fromisoformat(stamp).astimezone().strftime("%a %b %d %I:%M %p") if stamp else None
+
+
+def list_read(limit):
+    """Print what --purge-read would delete (up to `limit` stories; 0 = all).
+    Exits with status 3 when there is nothing to delete."""
+    db = open_db()
+    try:
+        synced, rows = last_sync(db), read_targets(db)
+    finally:
+        db.close()
+    if not synced:
+        print("No read marks have reached the database yet. Open the site at http://localhost:8000/\n"
+              "(not a snapshot or output/index.html) so it can send them, then try again.")
+        sys.exit(3)
+    print(f"Read marks last sent by the site: {synced}")
+    if not rows:
+        print("Nothing to purge: no read stories other than Maybe? and Yes! ones.")
+        sys.exit(3)
+    no = sum(r["pick"] == "no" for r in rows)
+    print(f"{len(rows)} read stories ({no} marked No!, {len(rows) - no} read without a decision),"
+          " oldest first. Maybe? and Yes! stories are kept.\n")
+    for item in rows[:limit or None]:
+        seen_at = datetime.fromisoformat(item["fetched_at"]).astimezone().strftime("%Y-%m-%d %H:%M")
+        mark = "No!" if item["pick"] == "no" else "read"
+        print(f"{seen_at}  {mark:<4}  {item['source']:<20} {item['title']}")
+    if limit and len(rows) > limit:
+        print(f"... and {len(rows) - limit} more (see them all with: luldinator --list-read)")
+
+
+def purge_read(db):
+    """Delete read stories (see read_targets) and remember them so they stay gone."""
+    rows, now = read_targets(db), datetime.now(timezone.utc).isoformat()
+    with db:
+        db.executemany("INSERT OR REPLACE INTO purged VALUES (?, ?, ?, ?)",
+                       [(r["id"], *dedupe_keys({**r, "url": safe_url(r["url"])}), now) for r in rows])
+        db.executemany("DELETE FROM items WHERE id=?", [(r["id"],) for r in rows])
+    print(f"Database: purged {len(rows)} read stories (Maybe? and Yes! kept)")
+    return len(rows)
+
+
+def save_marks(data):
+    """Replace the stored read marks with the site's: {"read": [ids], "picks": {id: pick}}."""
+    read, picks = data["read"], data["picks"]
+    if not isinstance(read, list) or not isinstance(picks, dict) or max(len(read), len(picks)) > 50_000:
+        raise ValueError("expected {read: [ids], picks: {id: pick}}")
+    ok = lambda i: isinstance(i, str) and 0 < len(i) <= 2000
+    read = {i for i in read if ok(i)}
+    picks = {i: v for i, v in picks.items() if ok(i) and v in ("no", "maybe", "yes")}
+    now = datetime.now(timezone.utc).isoformat()
+    db = open_db()
+    try:
+        with db:
+            db.execute("DELETE FROM marks")
+            db.executemany("INSERT INTO marks VALUES (?, ?, ?, ?)",
+                           [(i, int(i in read), picks.get(i), now) for i in read | picks.keys()])
+    finally:
+        db.close()
+
+
+class SiteHandler(SimpleHTTPRequestHandler):
+    """Serves output/, and takes the site's read marks at POST /api/marks."""
+
+    def do_POST(self):
+        if self.path != "/api/marks":
+            return self.send_error(404)
+        # only the site itself: a local host name, a same-origin request, and JSON (which
+        # another website can't send here without a CORS preflight this server never allows)
+        host, origin = self.headers.get("Host", ""), self.headers.get("Origin")
+        if (urlparse(f"//{host}").hostname not in ("localhost", "127.0.0.1")
+                or (origin is not None and urlparse(origin).netloc != host)
+                or self.headers.get_content_type() != "application/json"):
+            return self.send_error(403)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            if not 0 < length <= 20_000_000:
+                raise ValueError("bad length")
+            save_marks(json.loads(self.rfile.read(length)))
+        except (ValueError, KeyError, TypeError) as exc:
+            return self.send_error(400, str(exc))
+        self.send_response(204)
+        self.end_headers()
+
+    def log_request(self, code="-", size="-"):
+        if self.command != "POST" or code != 204:  # one line per click would flood serve.log
+            super().log_request(code, size)
+
+
 def list_duh(days):
     """Print "Duh?" candidates first seen in the last `days` days, newest first (no rebuild)."""
     sources, exclude, _ = load_sources()
@@ -499,6 +635,9 @@ def run_once(args):
         if getattr(args, "purge", None) is not None:
             purge(db, args.purge)
             args.purge = None  # only once, not on every --serve refresh
+        if getattr(args, "purge_read", False):
+            purge_read(db)
+            args.purge_read = False
         if not args.no_fetch:
             gather(db, sources)
         build(db, sources, exclude, groups, args.snapshot)
@@ -518,17 +657,24 @@ def main():
                         help="with --serve, re-fetch every MIN minutes (0 = never; default 30)")
     parser.add_argument("--purge", type=int, metavar="DAYS",
                         help=f"first delete stories first seen more than DAYS days ago (minimum {MIN_PURGE_DAYS})")
+    parser.add_argument("--purge-read", action="store_true",
+                        help="first delete every read story (as last sent by the site), any age, "
+                             "except Maybe? and Yes!")
+    parser.add_argument("--list-read", type=int, nargs="?", const=0, metavar="N",
+                        help="only list what --purge-read would delete (at most N; default all), then exit")
     parser.add_argument("--duh", type=int, metavar="DAYS",
                         help="only list Duh? candidates first seen in the last DAYS days, then exit")
     args = parser.parse_args()
 
     if args.duh is not None:
         return list_duh(max(args.duh, 1))
+    if args.list_read is not None:
+        return list_read(max(args.list_read, 0))
     run_once(args)
     if not args.serve:
         return
 
-    handler = partial(SimpleHTTPRequestHandler, directory=OUTPUT_DIR)
+    handler = partial(SiteHandler, directory=OUTPUT_DIR)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"Serving at http://localhost:{args.port}/ (Ctrl+C to stop)")
