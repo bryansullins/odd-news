@@ -77,6 +77,15 @@ nav a.done .count::before { content: "\\2713  "; }
 .steps a.active[data-slug="yes"] { background: var(--new); border-color: var(--new); color: var(--btn-text); }
 .steps a.active[data-slug="no"] { background: var(--red); border-color: var(--red); color: var(--btn-text); }
 .steps a[data-slug="no"] { flex: .6; margin-left: 14px; }
+.steps a[data-slug="read"] { flex: .6; }
+.steps a.active[data-slug="read"] { background: var(--muted); border-color: var(--muted); }
+/* Read tab: read stories other than Maybe? and Yes!, and the only "Purge read" button
+   (shown only on the served site, which can reach the server) */
+#purgeread, #purgemsg { display: none; }
+body.read-tab.can-purge #purgeread { display: inline-block; background: var(--red);
+  border-color: var(--red); color: var(--btn-text); font-weight: 700; }
+body.read-tab.can-purge #purgeread:hover { filter: brightness(1.15); }
+body.read-tab #purgemsg:not(:empty) { display: inline; font-size: .8rem; }
 .keys { margin: -8px 0 12px; font-size: .75rem; color: var(--muted); text-align: right; }
 .keys kbd { font: 600 .72rem/1 -apple-system, BlinkMacSystemFont, sans-serif; border: 1px solid var(--border);
   border-radius: 2px; padding: 1px 4px; color: var(--text); }
@@ -258,6 +267,7 @@ const pickOf = p => ids(p).map(i => picks[i]).find(Boolean) || "";
 const setPick = (p, v) => ids(p).forEach(i => v ? picks[i] = v : delete picks[i]);
 const groupPick = g => g.map(i => picks[i]).find(Boolean) || "";
 const pickTab = () => PICK_TABS.find(k => document.body.classList.contains("pick-" + k)) || "";
+const readTab = () => document.body.classList.contains("read-tab");
 const kept = v => v === "maybe" || v === "yes";  // No! stays out of FINAL
 const fits = (v, tab) => tab === "final" ? kept(v) : v === tab;
 // FINAL: every pick in your ranked order (saved by story id); other tabs keep the
@@ -323,7 +333,7 @@ function paint() {
     const r = isRead(p), v = pickOf(p);
     p.classList.toggle("read", r);
     p.classList.toggle("new", !r && Number(p.dataset.fetched) > since);
-    p.classList.toggle("notpicked", !!tab && !fits(v, tab));
+    p.classList.toggle("notpicked", (!!tab && !fits(v, tab)) || (readTab() && !(r && !kept(v))));
     const final = tab === "final" && kept(v), n = final ? rankOf(p) : Infinity;
     p.draggable = final;
     p.querySelector(".rank").textContent = n < Infinity ? `#${n + 1}` : "";
@@ -344,6 +354,12 @@ function paint() {
       const n = everything.filter(g => fits(groupPick(g), slug)).length;
       a.querySelector(".count").textContent = n || "";
       a.title = n ? `${n} picked` : "Nothing picked yet";
+      return;
+    }
+    if (slug === "read") {  // read stories "Purge read" would delete (not Maybe? or Yes!)
+      const n = everything.filter(g => g.some(i => read.has(i)) && !kept(groupPick(g))).length;
+      a.querySelector(".count").textContent = n || "";
+      a.title = n ? `${n} read, not Maybe? or Yes!` : "Nothing read yet";
       return;
     }
     if (slug === "unread") {  // how many stories are left to read, everywhere
@@ -377,6 +393,7 @@ function paint() {
     msg.textContent = q ? `No stories match “${q}”.`
       : tab === "final" ? "Nothing marked Maybe? or Yes! yet."
       : tab ? `Nothing marked ${{yes: "Yes!", maybe: "Maybe?", no: "No!"}[tab]} yet.`
+      : readTab() ? "No read stories (other than Maybe? and Yes!)."
       : document.body.classList.contains("unread-tab") ? "All caught up." : "No stories.";
   }
 }
@@ -544,6 +561,37 @@ function copyFinal() {
       "text/plain": new Blob([text], {type: "text/plain"})})]).then(ok, fallback);
   } catch { fallback(); }
 }
+// Read tab: "Purge read" deletes read stories (not Maybe? or Yes!) from the database for
+// good, through the local server: it saves this browser's marks, backs up the database
+// (undo with luldinator --restore), purges and rebuilds the site. Not in snapshots.
+if (window.ODD_SYNC && location.protocol.startsWith("http")) document.body.classList.add("can-purge");
+async function purgeRead() {
+  const msg = document.getElementById("purgemsg");
+  const say = t => { if (msg) msg.textContent = t; };
+  const send = dry => fetch("api/purge-read", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({read: [...read], picks, dry_run: dry})}).then(r => {
+      if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+      return r.json();
+    });
+  const plural = n => `${n} ${n === 1 ? "story" : "stories"}`;
+  try {
+    clearTimeout(syncTimer);
+    say("Checking…");
+    const {count} = await send(true);  // the exact number, including read ones too old to show
+    if (!count) return say("Nothing to purge.");
+    say("");
+    if (!confirm(`Purge ${plural(count)} you've read? They're deleted from the database and `
+        + "won't be fetched again. Maybe? and Yes! stories are kept. The database is backed up "
+        + "first; undo with: luldinator --restore")) return;
+    say("Purging…");
+    const {purged} = await send(false);
+    say(`Purged ${plural(purged)}. Reloading…`);
+    setTimeout(() => location.reload(), 800);
+  } catch (err) {
+    say(`Couldn't purge (${err.message}). Is the server running?`);
+  }
+}
 function onClick(e) {
   const pb = e.target.closest(".pickbtn");
   if (pb) {
@@ -556,6 +604,7 @@ function onClick(e) {
   if (rb) { const p = rb.closest(".post"); moveTo(p, rankOf(p) + Number(rb.dataset.move)); return; }
   if (e.target.id === "hideread") setHide(!document.body.classList.contains("hide-read"));
   if (e.target.id === "export") copyFinal();
+  if (e.target.id === "purgeread" && e.type === "click") purgeRead();
   if (e.target.closest(".markall")) {  // read, without a decision: they leave Unread
     const rest = onScreen().filter(p => !isRead(p));
     if (!rest.length) return;
@@ -597,7 +646,7 @@ applySearch();
 SNAPSHOT_JS = """
 function show() {
   const pick = location.hash.slice(1) || "index";
-  const everything = pick === "index" || pick === "unread" || PICK_TABS.includes(pick);
+  const everything = pick === "index" || pick === "unread" || pick === "read" || PICK_TABS.includes(pick);
   const tabs = [...document.querySelectorAll("nav a, .steps a")];
   // the tab for this page, or for a lone source, the group tab it belongs to
   const tab = tabs.find(a => a.getAttribute("href") === "#" + pick)
@@ -609,7 +658,8 @@ function show() {
   });
   tabs.forEach(a => a.classList.toggle("active", a === tab));
   document.body.classList.toggle("unread-tab", pick === "unread");
-  document.body.classList.toggle("pick-tab", PICK_TABS.includes(pick));
+  document.body.classList.toggle("pick-tab", PICK_TABS.includes(pick) || pick === "read");
+  document.body.classList.toggle("read-tab", pick === "read");
   PICK_TABS.forEach(k => document.body.classList.toggle("pick-" + k, pick === k));
   if (pick === "final") rankPosts(); else arrange(ORDER);
   freezeUnread();
@@ -718,7 +768,7 @@ def _page(title, active, groups, counts, posts_html, info_html, generated, snaps
         return (f'<a href="{"#" if snapshot else ""}{slug}{"" if snapshot else ".html"}" data-slug="{slug}"'
                 f'{" class=active" if slug == active else ""}><span>{label}</span><span class="count"></span></a>')
     steps = ('<span class="arrow" aria-hidden="true">→</span>'.join(step(*s) for s in STEPS)
-             + step("no", "No!"))
+             + step("no", "No!") + step("read", "Read"))
     if snapshot:  # one self-contained file: inline CSS and logo, tabs filter in place
         logo = "data:image/png;base64," + base64.b64encode(LOGO.read_bytes()).decode()
         css = f"<style>{STYLE}</style>"
@@ -793,7 +843,10 @@ TOOLS = ('<span><span id="readcount">0</span> read</span><span class="tools">'
          '<button class="tool markall" type="button" title="Mark every story on this page read, '
          'without deciding">Mark All As Read</button>'
          '<button class="tool norest" type="button" title="Mark every undecided story on this page No!">'
-         'No! to the rest</button></span>')
+         'No! to the rest</button>'
+         '<button class="tool" id="purgeread" type="button" title="Delete these read stories from the '
+         'database for good (Maybe? and Yes! are kept). Backed up first: luldinator --restore undoes it.">'
+         'Purge read</button><span id="purgemsg" role="status"></span></span>')
 
 
 def _generated():
@@ -835,6 +888,8 @@ def build_site(items, sources, groups, out_dir: Path, hidden=0, exclude=()):
              ("yes", "Yes! · " + SITE_NAME, items, "yes", ""),
              ("final", "FINAL · " + SITE_NAME, items, "final", ""),
              ("no", "No! · " + SITE_NAME, items, "no", ""),
+             ("read", "Read · " + SITE_NAME, items, "read",
+              " · read stories, not Maybe? or Yes!; Purge read deletes them for good"),
              ("duh", "Duh? · " + SITE_NAME, [i for i in items if i.get("duh")], "duh",
               " · candidates for This Week in Duh: Fark's [Obvious] stories and obvious-sounding headlines")]
     pages += [(g["slug"], f"{g['name']} · " + SITE_NAME,
@@ -849,11 +904,11 @@ def build_site(items, sources, groups, out_dir: Path, hidden=0, exclude=()):
     for slug, title, page_items, tab, note in pages:
         html = "".join(_post_html(i, now) for i in page_items)
         feed = "all" if slug == "index" else slug
-        personal = slug in ("unread", "maybe", "yes", "final", "no")  # per browser: no RSS feed
+        personal = slug in ("unread", "maybe", "yes", "final", "no", "read")  # per browser: no RSS feed
         rss = "" if personal else f' · <a href="{escape(feed)}.xml">RSS</a>'
         info = (f'<div class="info">{SEARCH}<span><span id="count">{len(page_items)}</span> stories'
                 f'{rss}{note}{filter_note if slug == "index" else ""}</span> · {TOOLS}</div>')
-        body_class = ("unread-tab" if slug == "unread"
+        body_class = ("unread-tab" if slug == "unread" else "pick-tab read-tab" if slug == "read"
                       else f"pick-tab pick-{slug}" if personal else "")
         page = _page(title, tab, groups, counts, html, info, generated, ids_js=version,
                      body_class=body_class)

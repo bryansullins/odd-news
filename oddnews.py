@@ -41,6 +41,7 @@ ROOT = Path(__file__).resolve().parent
 DB_PATH = ROOT / "oddnews.db"
 LEGACY_DB_PATH = ROOT / "posts.db"
 OUTPUT_DIR = ROOT / "output"
+BACKUP_DIR = ROOT / "backups"  # git-ignored; luldinator --backups / --restore use these too
 SOURCES_FILE = ROOT / "sources.toml"
 LOCAL_SOURCES_FILE = ROOT / "sources.local.toml"  # git-ignored: private links (e.g. the sheet URL)
 USER_AGENT = "odd-news/3.0 (personal news aggregator)"
@@ -552,6 +553,39 @@ def purge_read(db):
     return len(rows)
 
 
+def backup_db(db, reason):
+    """Copy the database to backups/oddnews-<date>-<time>-<reason>.db, as luldinator does."""
+    BACKUP_DIR.mkdir(exist_ok=True)
+    path = BACKUP_DIR / f"oddnews-{datetime.now():%Y%m%d-%H%M%S}-{reason}.db"
+    out = sqlite3.connect(path)
+    try:
+        db.backup(out)
+    finally:
+        out.close()
+    return path
+
+
+PURGE_LOCK = threading.Lock()  # one purge from the site at a time
+
+
+def purge_read_from_site(dry_run):
+    """The Read tab's "Purge read" button: with dry_run, just count; otherwise back up,
+    purge read stories and rebuild the site."""
+    with PURGE_LOCK:
+        db = open_db()
+        try:
+            count = len(read_targets(db))
+            if dry_run or not count:
+                return {"count": count, "purged": 0}
+            backup = backup_db(db, "purge-read")
+            purged = purge_read(db)
+            sources, exclude, groups = load_sources()
+            build(db, sources, exclude, groups)
+            return {"count": count, "purged": purged, "backup": backup.name}
+        finally:
+            db.close()
+
+
 def save_marks(data):
     """Replace the stored read marks with the site's: {"read": [ids], "picks": {id: pick}}."""
     read, picks = data["read"], data["picks"]
@@ -572,10 +606,11 @@ def save_marks(data):
 
 
 class SiteHandler(SimpleHTTPRequestHandler):
-    """Serves output/, and takes the site's read marks at POST /api/marks."""
+    """Serves output/, takes the site's read marks at POST /api/marks, and purges read
+    stories at POST /api/purge-read (the Read tab's button; marks are saved first)."""
 
     def do_POST(self):
-        if self.path != "/api/marks":
+        if self.path not in ("/api/marks", "/api/purge-read"):
             return self.send_error(404)
         # only the site itself: a local host name, a same-origin request, and JSON (which
         # another website can't send here without a CORS preflight this server never allows)
@@ -588,11 +623,23 @@ class SiteHandler(SimpleHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
             if not 0 < length <= 20_000_000:
                 raise ValueError("bad length")
-            save_marks(json.loads(self.rfile.read(length)))
+            data = json.loads(self.rfile.read(length))
+            save_marks(data)
         except (ValueError, KeyError, TypeError) as exc:
             return self.send_error(400, str(exc))
-        self.send_response(204)
+        if self.path == "/api/marks":
+            self.send_response(204)
+            return self.end_headers()
+        try:
+            result = purge_read_from_site(dry_run=data.get("dry_run") is True)
+        except Exception as exc:  # e.g. the database is locked: report it on the page
+            return self.send_error(500, f"{type(exc).__name__}: {exc}")
+        body = json.dumps(result).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
+        self.wfile.write(body)
 
     def log_request(self, code="-", size="-"):
         if self.command != "POST" or code != 204:  # one line per click would flood serve.log

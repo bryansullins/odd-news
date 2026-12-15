@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.10.0] - 2026-12-15
+
+### Added
+- Read tab, set apart after No! at the end of the decision steps: every read story except Maybe? and Yes! ones, i.e. what `--purge-read` deletes. It works in snapshots too.
+- A red "Purge read" button, only on the Read tab of the served site: it sends this browser's read marks, gets the exact count from the server (including read stories too old to show), asks to confirm, then backs up the database (`-purge-read.db`), purges, rebuilds the site and reloads. It's handled by a new `POST /api/purge-read` on the local server, with the same localhost/same-origin/JSON checks as `/api/marks`.
+
 ## [3.9.0] - 2026-12-15
 
 ### Added
