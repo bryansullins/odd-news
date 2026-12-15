@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.9.0] - 2026-12-15
+
+### Added
+- `luldinator --purge-read`: deletes every read story, however new or old, except ones marked Maybe? or Yes!, so FINAL stays. It lists what will go, always asks (even with `--yes`), and backs up the database to `backups/` first (`-purge-read.db`), so `luldinator --restore` undoes it. It has no short option, so it can't be mistaken for `-p`. `oddnews.py --purge-read` does the same without asking.
+- `luldinator --list-read` and `oddnews.py --list-read [N]`: list what `--purge-read` would delete.
+- The served site sends its read marks and decisions to the local server, which stores them in a new `marks` table in `oddnews.db`. They're sent after each change and on every page load. Snapshots and `output/index.html` don't send them. The server only accepts them from the site itself (a `localhost` host, same origin, JSON).
+- Stories deleted by `--purge-read` are recorded in a new `purged` table: they aren't fetched again, and copies of them from other sources (the same headline or link) stay hidden. Entries older than `keep_days` are dropped.
+- `luldinator --status` shows how many read marks the site last sent, and when.
+
 ## [3.8.0] - 2026-12-12
 
 ### Added
