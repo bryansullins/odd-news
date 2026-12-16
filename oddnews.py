@@ -83,7 +83,8 @@ CREATE TABLE IF NOT EXISTS marks (
     id         TEXT PRIMARY KEY,       -- a story id, as on the site
     read       INTEGER NOT NULL,       -- 1 = read
     pick       TEXT,                   -- 'no', 'maybe', 'yes' or NULL (no decision)
-    synced_at  TEXT NOT NULL
+    synced_at  TEXT NOT NULL,
+    duh        INTEGER NOT NULL DEFAULT 0  -- 1 = flagged Duh! (with any pick, or none)
 );
 -- stories deleted by --purge-read: never fetched again, and copies of them stay hidden
 CREATE TABLE IF NOT EXISTS purged (
@@ -93,7 +94,7 @@ CREATE TABLE IF NOT EXISTS purged (
     purged_at  TEXT NOT NULL
 );
 """
-KEPT_PICKS = ("maybe", "yes")  # --purge-read never deletes these (they make up FINAL)
+KEPT_PICKS = ("maybe", "yes")  # --purge-read never deletes these, or Duh! ones (they make up FINAL)
 
 
 # --- config -----------------------------------------------------------------
@@ -175,6 +176,10 @@ def open_db():
     db = sqlite3.connect(DB_PATH, timeout=15)  # the server and the hourly job can both write
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
+    # databases (and backups) from before 3.11.0 have no Duh! flags
+    if "duh" not in {r["name"] for r in db.execute("PRAGMA table_info(marks)")}:
+        db.execute("ALTER TABLE marks ADD COLUMN duh INTEGER NOT NULL DEFAULT 0")
+        db.commit()
     # migrate the 1.x reddit-only table
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='posts'").fetchone():
         db.execute("""
@@ -498,15 +503,15 @@ def purge(db, days):
 
 def read_targets(db):
     """Stories --purge-read deletes: read on the site (as last synced), any age, except
-    those marked Maybe? or Yes!, or copies of one (the same headline or link)."""
+    those marked Maybe?, Yes! or Duh!, or copies of one (the same headline or link)."""
     rows = [dict(r) for r in db.execute(
-        """SELECT i.*, m.pick FROM items i JOIN marks m ON m.id = i.id WHERE m.read
+        """SELECT i.*, m.pick, m.duh FROM items i JOIN marks m ON m.id = i.id WHERE m.read
            ORDER BY i.fetched_at""")]
     kept = set()
     for r in db.execute(f"""SELECT i.title, i.url FROM items i JOIN marks m ON m.id = i.id
-                            WHERE m.pick IN ({",".join("?" * len(KEPT_PICKS))})""", KEPT_PICKS):
+                            WHERE m.duh OR m.pick IN ({",".join("?" * len(KEPT_PICKS))})""", KEPT_PICKS):
         kept.update(k for k in dedupe_keys({"title": r["title"], "url": safe_url(r["url"])}) if k)
-    return [r for r in rows if r["pick"] not in KEPT_PICKS
+    return [r for r in rows if r["pick"] not in KEPT_PICKS and not r["duh"]
             and not kept & set(dedupe_keys({**r, "url": safe_url(r["url"])}))]
 
 
@@ -529,11 +534,11 @@ def list_read(limit):
         sys.exit(3)
     print(f"Read marks last sent by the site: {synced}")
     if not rows:
-        print("Nothing to purge: no read stories other than Maybe? and Yes! ones.")
+        print("Nothing to purge: no read stories other than Maybe?, Yes! and Duh! ones.")
         sys.exit(3)
     no = sum(r["pick"] == "no" for r in rows)
     print(f"{len(rows)} read stories ({no} marked No!, {len(rows) - no} read without a decision),"
-          " oldest first. Maybe? and Yes! stories are kept.\n")
+          " oldest first. Maybe?, Yes! and Duh! stories are kept.\n")
     for item in rows[:limit or None]:
         seen_at = datetime.fromisoformat(item["fetched_at"]).astimezone().strftime("%Y-%m-%d %H:%M")
         mark = "No!" if item["pick"] == "no" else "read"
@@ -549,7 +554,7 @@ def purge_read(db):
         db.executemany("INSERT OR REPLACE INTO purged VALUES (?, ?, ?, ?)",
                        [(r["id"], *dedupe_keys({**r, "url": safe_url(r["url"])}), now) for r in rows])
         db.executemany("DELETE FROM items WHERE id=?", [(r["id"],) for r in rows])
-    print(f"Database: purged {len(rows)} read stories (Maybe? and Yes! kept)")
+    print(f"Database: purged {len(rows)} read stories (Maybe?, Yes! and Duh! kept)")
     return len(rows)
 
 
@@ -587,10 +592,12 @@ def purge_read_from_site(dry_run):
 
 
 def save_marks(data):
-    """Replace the stored read marks with the site's: {"read": [ids], "picks": {id: pick}}."""
-    read, picks = data["read"], data["picks"]
-    if not isinstance(read, list) or not isinstance(picks, dict) or max(len(read), len(picks)) > 50_000:
-        raise ValueError("expected {read: [ids], picks: {id: pick}}")
+    """Replace the stored read marks with the site's: {"read": [ids], "picks": {id: pick},
+    "duh": [ids]}. Without "duh" (a page opened before 3.11.0), the stored flags are kept."""
+    read, picks, duh = data["read"], data["picks"], data.get("duh")
+    if (not isinstance(read, list) or not isinstance(picks, dict) or not isinstance(duh, (list, type(None)))
+            or max(len(read), len(picks), len(duh or ())) > 50_000):
+        raise ValueError("expected {read: [ids], picks: {id: pick}, duh: [ids]}")
     ok = lambda i: isinstance(i, str) and 0 < len(i) <= 2000
     read = {i for i in read if ok(i)}
     picks = {i: v for i, v in picks.items() if ok(i) and v in ("no", "maybe", "yes")}
@@ -598,9 +605,12 @@ def save_marks(data):
     db = open_db()
     try:
         with db:
+            duh = ({r["id"] for r in db.execute("SELECT id FROM marks WHERE duh")} if duh is None
+                   else {i for i in duh if ok(i)})
             db.execute("DELETE FROM marks")
-            db.executemany("INSERT INTO marks VALUES (?, ?, ?, ?)",
-                           [(i, int(i in read), picks.get(i), now) for i in read | picks.keys()])
+            db.executemany("INSERT INTO marks (id, read, pick, synced_at, duh) VALUES (?, ?, ?, ?, ?)",
+                           [(i, int(i in read), picks.get(i), now, int(i in duh))
+                            for i in read | picks.keys() | duh])
     finally:
         db.close()
 
@@ -706,7 +716,7 @@ def main():
                         help=f"first delete stories first seen more than DAYS days ago (minimum {MIN_PURGE_DAYS})")
     parser.add_argument("--purge-read", action="store_true",
                         help="first delete every read story (as last sent by the site), any age, "
-                             "except Maybe? and Yes!")
+                             "except Maybe?, Yes! and Duh!")
     parser.add_argument("--list-read", type=int, nargs="?", const=0, metavar="N",
                         help="only list what --purge-read would delete (at most N; default all), then exit")
     parser.add_argument("--duh", type=int, metavar="DAYS",

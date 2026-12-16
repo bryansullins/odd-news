@@ -59,7 +59,7 @@ nav a:hover { background: var(--border); }
 nav a.active { background: var(--strong); color: var(--on-strong); }
 nav a.done:not(.active) { color: var(--muted); border-color: var(--border); }
 nav a.done .count::before { content: "\\2713  "; }
-/* the decision steps under the search bar: Unread -> Maybe? -> Yes! -> FINAL, then No! */
+/* the decision steps under the search bar: Unread -> Maybe? -> Yes! -> FINAL, then Duh!, No!, Read */
 .steps { display: flex; align-items: stretch; gap: 6px; margin: 0 0 14px; }
 .steps a {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -76,10 +76,12 @@ nav a.done .count::before { content: "\\2713  "; }
 .steps a.active[data-slug="maybe"] { background: var(--maybe); border-color: var(--maybe); color: var(--btn-text); }
 .steps a.active[data-slug="yes"] { background: var(--new); border-color: var(--new); color: var(--btn-text); }
 .steps a.active[data-slug="no"] { background: var(--red); border-color: var(--red); color: var(--btn-text); }
-.steps a[data-slug="no"] { flex: .6; margin-left: 14px; }
+.steps a.active[data-slug="myduh"] { background: var(--duh); border-color: var(--duh); color: var(--btn-text); }
+.steps a[data-slug="myduh"] { flex: .6; margin-left: 14px; }
+.steps a[data-slug="no"] { flex: .6; }
 .steps a[data-slug="read"] { flex: .6; }
 .steps a.active[data-slug="read"] { background: var(--muted); border-color: var(--muted); }
-/* Read tab: read stories other than Maybe? and Yes!, and the only "Purge read" button
+/* Read tab: read stories other than Maybe?, Yes! and Duh!, and the only "Purge read" button
    (shown only on the served site, which can reach the server) */
 #purgeread, #purgemsg { display: none; }
 body.read-tab.can-purge #purgeread { display: inline-block; background: var(--red);
@@ -89,7 +91,7 @@ body.read-tab #purgemsg:not(:empty) { display: inline; font-size: .8rem; }
 .keys { margin: -8px 0 12px; font-size: .75rem; color: var(--muted); text-align: right; }
 .keys kbd { font: 600 .72rem/1 -apple-system, BlinkMacSystemFont, sans-serif; border: 1px solid var(--border);
   border-radius: 2px; padding: 1px 4px; color: var(--text); }
-/* the story the N/M/Y keys act on */
+/* the story the N/M/Y/D keys act on */
 .post.current { border-color: var(--strong); box-shadow: inset 4px 0 0 var(--strong); }
 /* bulk No!, only where there's something undecided; Copy all Stories, only on FINAL */
 body.pick-tab .norest, body.pick-tab .markall { display: none; }
@@ -101,9 +103,10 @@ body.pick-final #exportmsg:not(:empty) { display: block; }
 .steps a.done:not(.active) { color: var(--muted); border-color: var(--border); }
 .steps a.done .count::before { content: "\\2713  "; }
 @media (max-width: 520px) {
-  .steps { gap: 4px; }
+  .steps { gap: 4px; flex-wrap: wrap; }
+  .stats { flex-wrap: wrap; row-gap: 8px; }
   .steps .arrow, .keys { display: none; }
-  .steps a[data-slug="no"] { margin-left: 0; }
+  .steps a[data-slug="myduh"] { margin-left: 0; }
   .steps a { padding: 6px 4px; font-size: .85rem; gap: 5px; }
 }
 nav .count { font: 600 .8rem/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -155,19 +158,20 @@ button.tool[aria-pressed="true"] { background: var(--strong); color: var(--on-st
 .domain a { color: inherit; }
 .body { margin: 6px 0 0; font-size: .9rem; color: var(--muted); overflow-wrap: anywhere; }
 .stats { margin-top: 8px; display: flex; align-items: center; gap: 14px; font-size: .8rem; color: var(--muted); }
-/* decision buttons: bright red No!, dark yellow Maybe?, Yes! in the NEW! green;
-   a ring and a check mark show which are on */
-:root { --red: #e60000; --maybe: #b8860b; --btn-text: #ffffff; }
-@media (prefers-color-scheme: dark) { :root { --red: #ff3b30; --maybe: #d4a017; --btn-text: #000000; } }
-.pickbtn { font-weight: 600; color: var(--btn-text); }
-.nobtn { margin-left: auto; background: var(--red); border-color: var(--red); }
+/* decision buttons: bright red No!, dark yellow Maybe?, Yes! in the NEW! green; and the
+   blue Duh! flag, which goes with any decision or none; a ring and a check mark show which are on */
+:root { --red: #e60000; --maybe: #b8860b; --duh: #1f5fd6; --btn-text: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --red: #ff3b30; --maybe: #d4a017; --duh: #6ea8ff; --btn-text: #000000; } }
+.picks { display: flex; gap: 8px; margin-left: auto; }
+.pickbtn { font-weight: 600; color: var(--btn-text); white-space: nowrap; }
+.nobtn { background: var(--red); border-color: var(--red); }
 .maybebtn { background: var(--maybe); border-color: var(--maybe); }
 .yesbtn { background: var(--new); border-color: var(--new); }
+.duhbtn { background: var(--duh); border-color: var(--duh); }
 .pickbtn:hover { filter: brightness(1.15); }
 .pickbtn[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 1px; }
-.stats .pickbtn + .pickbtn { margin-left: -6px; }
-/* Maybe?, Yes! and FINAL tabs: only the stories picked for them. FINAL is ranked:
-   drag a story, or use its arrows. Every pick is read, but isn't dimmed there. */
+/* Maybe?, Yes!, FINAL, Duh! and No! tabs: only the stories picked for them. FINAL is ranked:
+   drag a story, or use its arrows; Duh! stories come last there, unranked. Every pick is read, but isn't dimmed there. */
 .post.notpicked { display: none; }
 body.pick-tab .post.read .content > :not(.stats), body.pick-tab .post.read .thumb { opacity: 1; }
 body.pick-tab .post.read h2 a { text-decoration: none; }
@@ -178,7 +182,9 @@ body.pick-final .rankbtns { display: inline-flex; gap: 4px; }
   background: none; color: var(--text); border: 1px solid var(--strong); border-radius: 2px; padding: 0 7px; }
 .rankbtns button:hover { background: var(--border); }
 .rankbtns button:disabled { opacity: .3; cursor: default; background: none; }
-body.pick-final .post { cursor: grab; }
+body.pick-final .post.isduh .rank { color: var(--duh); }
+body.pick-final .post.isduh .rankbtns { display: none; }
+body.pick-final .post:not(.isduh) { cursor: grab; }
 .post.dragging { opacity: .4; }
 .post.dropbefore { box-shadow: 0 -3px 0 var(--new); }
 .post.dropafter { box-shadow: 0 3px 0 var(--new); }
@@ -229,6 +235,9 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
 };
 const read = new Set(store.get(READ_KEY, []));
+// Duh! flags (This Week in Duh), by story id: separate from the No!/Maybe?/Yes! decision
+// and from read, so any story can have one.
+const DUH_KEY = "oddnews-duh", duh = new Set(store.get(DUH_KEY, []));
 // The served site also sends its read marks and decisions to the local server (stored in
 // oddnews.db), so `luldinator --purge-read` knows what's read. Snapshots and pages opened
 // as files don't. Each send replaces the last, so the browser used last is the one counted.
@@ -238,7 +247,7 @@ function sync() {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(() => fetch("api/marks", {method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({read: [...read], picks: store.get("oddnews-picks", {})})}).catch(() => {}), 500);
+    body: JSON.stringify({read: [...read], picks: store.get("oddnews-picks", {}), duh: [...duh]})}).catch(() => {}), 500);
 }
 const save = () => { store.set(READ_KEY, [...read].slice(-20000)); sync(); };
 // stories on screen: not filtered out by a snapshot tab, the search, or the Unread tab
@@ -260,7 +269,7 @@ if (!since) {
 const ids = p => JSON.parse(p.dataset.ids);
 // No! / Maybe? / Yes! decisions, by story id: at most one each. Deciding marks a story
 // read; taking the decision off marks it unread again.
-const PICK_KEY = "oddnews-picks", PICK_TABS = ["maybe", "yes", "final", "no"];
+const PICK_KEY = "oddnews-picks", PICK_TABS = ["maybe", "yes", "final", "myduh", "no"];
 const picks = store.get(PICK_KEY, {});
 const savePicks = () => { store.set(PICK_KEY, picks); sync(); };
 const pickOf = p => ids(p).map(i => picks[i]).find(Boolean) || "";
@@ -268,25 +277,33 @@ const setPick = (p, v) => ids(p).forEach(i => v ? picks[i] = v : delete picks[i]
 const groupPick = g => g.map(i => picks[i]).find(Boolean) || "";
 const pickTab = () => PICK_TABS.find(k => document.body.classList.contains("pick-" + k)) || "";
 const readTab = () => document.body.classList.contains("read-tab");
-const kept = v => v === "maybe" || v === "yes";  // No! stays out of FINAL
-const fits = (v, tab) => tab === "final" ? kept(v) : v === tab;
-// FINAL: every pick in your ranked order (saved by story id); other tabs keep the
-// page's order. New picks join at the bottom, Yes! ahead of Maybe?.
+const kept = v => v === "maybe" || v === "yes";  // No! stays out of FINAL, unless it's Duh!
+const groupDuh = g => g.some(i => duh.has(i)), isDuh = p => groupDuh(ids(p));
+// does a story (its ids) belong on this tab?
+const fits = (g, tab) => tab === "myduh" ? groupDuh(g)
+  : tab === "final" ? kept(groupPick(g)) || groupDuh(g) : groupPick(g) === tab;
+// FINAL: every pick in your ranked order (saved by story id), then every Duh! story,
+// alphabetically; other tabs keep the page's order. New picks join at the bottom, Yes!
+// ahead of Maybe?.
 const RANK_KEY = "oddnews-rank";
 let rank = store.get(RANK_KEY, []);
 const ORDER = [...document.querySelectorAll(".post")];
 const rankOf = p => Math.min(...ids(p).map(i => { const k = rank.indexOf(i); return k < 0 ? Infinity : k; }));
+const ranked = p => kept(pickOf(p)) && !isDuh(p);
+const titleOf = p => p.querySelector("h2").textContent.trim();
+const duhPosts = () => ORDER.filter(isDuh).sort((a, b) =>
+  titleOf(a).localeCompare(titleOf(b), undefined, {sensitivity: "base", ignorePunctuation: true, numeric: true}));
 function arrange(list) {
   const end = document.querySelector(".bottom");
   list.forEach(p => p.parentNode.insertBefore(p, end && end.parentNode === p.parentNode ? end : null));
 }
 function rankPosts() {
-  const picked = ORDER.filter(p => kept(pickOf(p)))
+  const picked = ORDER.filter(ranked)
     .map((p, n) => [rankOf(p), pickOf(p) === "yes" ? 0 : 1, n, p])
     .sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]).map(x => x[3]);
   rank = picked.map(p => ids(p)[0]);
   store.set(RANK_KEY, rank);
-  arrange([...picked, ...ORDER.filter(p => !kept(pickOf(p)))]);
+  arrange([...picked, ...duhPosts(), ...ORDER.filter(p => !ranked(p) && !isDuh(p))]);
 }
 function moveTo(p, to) {  // put story p at rank position `to` (0 = top)
   const from = rankOf(p);
@@ -330,18 +347,19 @@ const mark = (p, on) => ids(p).forEach(i => on ? read.add(i) : read.delete(i));
 function paint() {
   const tab = pickTab();
   document.querySelectorAll(".post").forEach(p => {
-    const r = isRead(p), v = pickOf(p);
+    const r = isRead(p), v = pickOf(p), d = isDuh(p);
     p.classList.toggle("read", r);
     p.classList.toggle("new", !r && Number(p.dataset.fetched) > since);
-    p.classList.toggle("notpicked", (!!tab && !fits(v, tab)) || (readTab() && !(r && !kept(v))));
-    const final = tab === "final" && kept(v), n = final ? rankOf(p) : Infinity;
+    p.classList.toggle("isduh", d);
+    p.classList.toggle("notpicked", (!!tab && !fits(ids(p), tab)) || (readTab() && !(r && !kept(v) && !d)));
+    const final = tab === "final" && ranked(p), n = final ? rankOf(p) : Infinity;
     p.draggable = final;
-    p.querySelector(".rank").textContent = n < Infinity ? `#${n + 1}` : "";
+    p.querySelector(".rank").textContent = n < Infinity ? `#${n + 1}` : tab === "final" && d ? "Duh:" : "";
     p.querySelectorAll(".rankbtns button").forEach(b => {
       b.disabled = n === Infinity || (b.dataset.move < 0 ? n === 0 : n === rank.length - 1);
     });
     p.querySelectorAll(".pickbtn").forEach(pb => {
-      const on = pb.dataset.pick === v;
+      const on = pb.dataset.pick ? pb.dataset.pick === v : d;  // no data-pick: the Duh! flag
       pb.textContent = (on ? "\u2713 " : "") + pb.dataset.label;
       pb.setAttribute("aria-pressed", on);
     });
@@ -351,15 +369,15 @@ function paint() {
   document.querySelectorAll("nav a[data-slug], .steps a[data-slug]").forEach(a => {
     const slug = a.dataset.slug;
     if (PICK_TABS.includes(slug)) {  // how many stories are picked for this tab
-      const n = everything.filter(g => fits(groupPick(g), slug)).length;
+      const n = everything.filter(g => fits(g, slug)).length;
       a.querySelector(".count").textContent = n || "";
       a.title = n ? `${n} picked` : "Nothing picked yet";
       return;
     }
-    if (slug === "read") {  // read stories "Purge read" would delete (not Maybe? or Yes!)
-      const n = everything.filter(g => g.some(i => read.has(i)) && !kept(groupPick(g))).length;
+    if (slug === "read") {  // read stories "Purge read" would delete (not Maybe?, Yes! or Duh!)
+      const n = everything.filter(g => g.some(i => read.has(i)) && !kept(groupPick(g)) && !groupDuh(g)).length;
       a.querySelector(".count").textContent = n || "";
-      a.title = n ? `${n} read, not Maybe? or Yes!` : "Nothing read yet";
+      a.title = n ? `${n} read, not Maybe?, Yes! or Duh!` : "Nothing read yet";
       return;
     }
     if (slug === "unread") {  // how many stories are left to read, everywhere
@@ -391,9 +409,9 @@ function paint() {
     msg.hidden = !document.querySelector(".post") || shown().length > 0;
     const tab = pickTab();
     msg.textContent = q ? `No stories match “${q}”.`
-      : tab === "final" ? "Nothing marked Maybe? or Yes! yet."
-      : tab ? `Nothing marked ${{yes: "Yes!", maybe: "Maybe?", no: "No!"}[tab]} yet.`
-      : readTab() ? "No read stories (other than Maybe? and Yes!)."
+      : tab === "final" ? "Nothing marked Maybe?, Yes! or Duh! yet."
+      : tab ? `Nothing marked ${{yes: "Yes!", maybe: "Maybe?", no: "No!", myduh: "Duh!"}[tab]} yet.`
+      : readTab() ? "No read stories (other than Maybe?, Yes! and Duh!)."
       : document.body.classList.contains("unread-tab") ? "All caught up." : "No stories.";
   }
 }
@@ -488,8 +506,16 @@ function decide(p, v) {
   if (pickTab() === "final") rankPosts();
   paint();
 }
+// the Duh! flag, on or off; the story's decision and read mark stay as they are
+function toggleDuh(p) {
+  const on = !isDuh(p);
+  ids(p).forEach(i => on ? duh.add(i) : duh.delete(i));
+  store.set(DUH_KEY, [...duh]); sync();
+  if (pickTab() === "final") rankPosts();
+  paint();
+}
 // keyboard: N / M / Y decide the current story (outlined) and move to the next
-// undecided one; J / K move down and up
+// undecided one; D flags it Duh! and stays on it; J / K move down and up
 let current = null;
 const onScreen = () => shown().filter(p => getComputedStyle(p).display !== "none");
 function setCurrent(p, scroll = true) {
@@ -510,12 +536,12 @@ function nextUndecided(from) {
 document.addEventListener("keydown", e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
   const key = e.key.toLowerCase(), pick = {n: "no", m: "maybe", y: "yes"}[key];
-  if (!pick && key !== "j" && key !== "k") return;
+  if (!pick && !["d", "j", "k"].includes(key)) return;
   const list = onScreen();
   if (!list.length) return;
   if (!current || !list.includes(current)) {
     setCurrent(list.find(p => !pickOf(p)) || list[0]);
-    if (!pick) return;
+    if (!pick && key !== "d") return;
   }
   e.preventDefault();
   if (pick) {
@@ -523,6 +549,10 @@ document.addEventListener("keydown", e => {
     decide(p, pick);
     // moved on only when a decision was made, not taken off
     if (pickOf(p) && !was) setCurrent(nextUndecided(p)); else setCurrent(onScreen().includes(p) ? p : nextUndecided(p));
+  } else if (key === "d") {
+    const p = current;
+    toggleDuh(p);
+    setCurrent(onScreen().includes(p) ? p : nextUndecided(p));  // it may have left this tab
   } else {
     const i = list.indexOf(current) + (key === "j" ? 1 : -1);
     if (list[i]) setCurrent(list[i]);
@@ -530,21 +560,21 @@ document.addEventListener("keydown", e => {
 });
 // FINAL copy: every FINAL story, in rank order, as headline links on the clipboard.
 // Pasting into an email or doc gives clickable headlines; plain text gets each headline
-// with its link under it.
+// with its link under it. Duh! stories come last, under a "Duh:" heading.
 function copyFinal() {
-  const list = ORDER.filter(p => kept(pickOf(p))).sort((a, b) => rankOf(a) - rankOf(b));
+  const main = ORDER.filter(ranked).sort((a, b) => rankOf(a) - rankOf(b)), duhs = duhPosts();
+  const count = main.length + duhs.length;
   const msg = document.getElementById("exportmsg");
   const say = t => { if (msg) msg.textContent = t; };
-  if (!list.length) return say("Nothing in FINAL to copy.");
+  if (!count) return say("Nothing in FINAL to copy.");
   const esc = t => t.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
-  const links = list.map(p => {
-    const a = p.querySelector("h2 a"), title = p.querySelector("h2").textContent.trim();
-    return {title, href: a ? a.href : ""};
-  });
-  const html = "<ol>" + links.map(l => l.href ? `<li><a href="${esc(l.href)}">${esc(l.title)}</a></li>`
-    : `<li>${esc(l.title)}</li>`).join("") + "</ol>";
-  const text = links.map(l => l.href ? `${l.title}\\n${l.href}` : l.title).join("\\n\\n");
-  const n = `${list.length} ${list.length === 1 ? "story" : "stories"}`;
+  const links = list => list.map(p => ({title: titleOf(p), href: p.querySelector("h2 a")?.href || ""}));
+  const asHtml = (list, tag) => list.length ? `<${tag}>` + links(list).map(l => l.href
+    ? `<li><a href="${esc(l.href)}">${esc(l.title)}</a></li>` : `<li>${esc(l.title)}</li>`).join("") + `</${tag}>` : "";
+  const asText = list => links(list).map(l => l.href ? `${l.title}\\n${l.href}` : l.title);
+  const html = asHtml(main, "ol") + (duhs.length ? "<p><b>Duh:</b></p>" + asHtml(duhs, "ul") : "");
+  const text = [...asText(main), ...(duhs.length ? ["Duh:", ...asText(duhs)] : [])].join("\\n\\n");
+  const n = `${count} ${count === 1 ? "story" : "stories"}`;
   const ok = () => say(`Copied ${n} to the clipboard.`);
   // older way, for pages opened as a file, where the clipboard API isn't available
   const fallback = () => {
@@ -561,7 +591,7 @@ function copyFinal() {
       "text/plain": new Blob([text], {type: "text/plain"})})]).then(ok, fallback);
   } catch { fallback(); }
 }
-// Read tab: "Purge read" deletes read stories (not Maybe? or Yes!) from the database for
+// Read tab: "Purge read" deletes read stories (not Maybe?, Yes! or Duh!) from the database for
 // good, through the local server: it saves this browser's marks, backs up the database
 // (undo with luldinator --restore), purges and rebuilds the site. Not in snapshots.
 if (window.ODD_SYNC && location.protocol.startsWith("http")) document.body.classList.add("can-purge");
@@ -570,7 +600,7 @@ async function purgeRead() {
   const say = t => { if (msg) msg.textContent = t; };
   const send = dry => fetch("api/purge-read", {method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({read: [...read], picks, dry_run: dry})}).then(r => {
+    body: JSON.stringify({read: [...read], picks, duh: [...duh], dry_run: dry})}).then(r => {
       if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
       return r.json();
     });
@@ -582,7 +612,7 @@ async function purgeRead() {
     if (!count) return say("Nothing to purge.");
     say("");
     if (!confirm(`Purge ${plural(count)} you've read? They're deleted from the database and `
-        + "won't be fetched again. Maybe? and Yes! stories are kept. The database is backed up "
+        + "won't be fetched again. Maybe?, Yes! and Duh! stories are kept. The database is backed up "
         + "first; undo with: luldinator --restore")) return;
     say("Purging…");
     const {purged} = await send(false);
@@ -596,7 +626,7 @@ function onClick(e) {
   const pb = e.target.closest(".pickbtn");
   if (pb) {
     const p = pb.closest(".post");
-    decide(p, pb.dataset.pick);
+    if (pb.dataset.pick) decide(p, pb.dataset.pick); else toggleDuh(p);
     setCurrent(p, false);
     return;
   }
@@ -736,12 +766,15 @@ def _post_html(it, now, snapshot=False):
     stats.append('<span class="rankbtns"><button type="button" data-move="-1" title="Move up" '
                  'aria-label="Move up">▲</button><button type="button" data-move="1" '
                  'title="Move down" aria-label="Move down">▼</button></span>')
-    stats.append('<button class="pickbtn nobtn" type="button" data-pick="no" data-label="No!" '
+    stats.append('<span class="picks"><button class="pickbtn nobtn" type="button" data-pick="no" data-label="No!" '
                  'aria-pressed="false">No!</button>'
                  '<button class="pickbtn maybebtn" type="button" data-pick="maybe" data-label="Maybe?" '
                  'aria-pressed="false">Maybe?</button>'
                  '<button class="pickbtn yesbtn" type="button" data-pick="yes" data-label="Yes!" '
-                 'aria-pressed="false">Yes!</button>')
+                 'aria-pressed="false">Yes!</button>'
+                 '<button class="pickbtn duhbtn" type="button" data-label="Duh!" '
+                 'title="Flag for This Week in Duh (goes with any decision, or none)" '
+                 'aria-pressed="false">Duh!</button></span>')
     parts.append(f'<div class="stats">{"".join(stats)}</div>')
     parts.append("</div>")
     if it["image"]:  # hotlinked from the news site, never copied
@@ -768,7 +801,7 @@ def _page(title, active, groups, counts, posts_html, info_html, generated, snaps
         return (f'<a href="{"#" if snapshot else ""}{slug}{"" if snapshot else ".html"}" data-slug="{slug}"'
                 f'{" class=active" if slug == active else ""}><span>{label}</span><span class="count"></span></a>')
     steps = ('<span class="arrow" aria-hidden="true">→</span>'.join(step(*s) for s in STEPS)
-             + step("no", "No!") + step("read", "Read"))
+             + step("myduh", "Duh!") + step("no", "No!") + step("read", "Read"))
     if snapshot:  # one self-contained file: inline CSS and logo, tabs filter in place
         logo = "data:image/png;base64," + base64.b64encode(LOGO.read_bytes()).decode()
         css = f"<style>{STYLE}</style>"
@@ -829,7 +862,7 @@ BOTTOM = ('<div class="bottom"><button class="tool norest" type="button">No! to 
           '<button class="tool" type="button" onclick="window.scrollTo(0, 0)">Back to top</button>'
           '<span id="exportmsg" role="status"></span></div>')
 
-KEYS = ('<p class="keys">Keys: <kbd>N</kbd> No! · <kbd>M</kbd> Maybe? · <kbd>Y</kbd> Yes! · '
+KEYS = ('<p class="keys">Keys: <kbd>N</kbd> No! · <kbd>M</kbd> Maybe? · <kbd>Y</kbd> Yes! · <kbd>D</kbd> Duh! · '
         '<kbd>J</kbd> / <kbd>K</kbd> next / previous</p>')
 
 SEARCH = ('<span class="search"><input type="search" id="search" placeholder="Search (AND, OR, NOT)" '
@@ -845,7 +878,7 @@ TOOLS = ('<span><span id="readcount">0</span> read</span><span class="tools">'
          '<button class="tool norest" type="button" title="Mark every undecided story on this page No!">'
          'No! to the rest</button>'
          '<button class="tool" id="purgeread" type="button" title="Delete these read stories from the '
-         'database for good (Maybe? and Yes! are kept). Backed up first: luldinator --restore undoes it.">'
+         'database for good (Maybe?, Yes! and Duh! are kept). Backed up first: luldinator --restore undoes it.">'
          'Purge read</button><span id="purgemsg" role="status"></span></span>')
 
 
@@ -887,9 +920,10 @@ def build_site(items, sources, groups, out_dir: Path, hidden=0, exclude=()):
              ("maybe", "Maybe? · " + SITE_NAME, items, "maybe", ""),
              ("yes", "Yes! · " + SITE_NAME, items, "yes", ""),
              ("final", "FINAL · " + SITE_NAME, items, "final", ""),
+             ("myduh", "Duh! · " + SITE_NAME, items, "myduh", " · stories you flagged for This Week in Duh"),
              ("no", "No! · " + SITE_NAME, items, "no", ""),
              ("read", "Read · " + SITE_NAME, items, "read",
-              " · read stories, not Maybe? or Yes!; Purge read deletes them for good"),
+              " · read stories, not Maybe?, Yes! or Duh!; Purge read deletes them for good"),
              ("duh", "Duh? · " + SITE_NAME, [i for i in items if i.get("duh")], "duh",
               " · candidates for This Week in Duh: Fark's [Obvious] stories and obvious-sounding headlines")]
     pages += [(g["slug"], f"{g['name']} · " + SITE_NAME,
@@ -904,7 +938,7 @@ def build_site(items, sources, groups, out_dir: Path, hidden=0, exclude=()):
     for slug, title, page_items, tab, note in pages:
         html = "".join(_post_html(i, now) for i in page_items)
         feed = "all" if slug == "index" else slug
-        personal = slug in ("unread", "maybe", "yes", "final", "no", "read")  # per browser: no RSS feed
+        personal = slug in ("unread", "maybe", "yes", "final", "myduh", "no", "read")  # per browser: no RSS feed
         rss = "" if personal else f' · <a href="{escape(feed)}.xml">RSS</a>'
         info = (f'<div class="info">{SEARCH}<span><span id="count">{len(page_items)}</span> stories'
                 f'{rss}{note}{filter_note if slug == "index" else ""}</span> · {TOOLS}</div>')

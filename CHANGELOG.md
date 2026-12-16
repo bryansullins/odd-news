@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.11.0] - 2026-12-16
+
+### Added
+- A blue "Duh!" button on every story (and the <kbd>D</kbd> key) flags it for This Week in Duh, whether or not it's an automatic Duh? candidate. The flag is separate from No!/Maybe?/Yes! and doesn't mark the story read. It works in snapshots too.
+- Duh! tab, set apart after FINAL in the decision steps: the stories you've flagged. The sidebar's Duh? tab is still the automatic candidates.
+- The site sends its Duh! flags to the local server with its read marks, stored in a new `duh` column of the `marks` table (added to existing databases automatically).
+
+### Changed
+- FINAL lists every Duh! story last, in alphabetical order, labeled "Duh:" instead of ranked. That includes flagged stories with no decision or marked No!.
+- "Copy all Stories" puts Duh! stories at the end under a "Duh:" heading.
+- `--purge-read`, `--list-read`, the Read tab and its "Purge read" button leave Duh! stories (and copies of them) alone, as they do Maybe? and Yes! ones.
+- On phone-width screens, the decision steps and the row under each story wrap instead of running off the side.
+
 ## [3.10.0] - 2026-12-15
 
 ### Added
