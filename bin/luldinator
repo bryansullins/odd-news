@@ -37,7 +37,8 @@ Options:
   -d, --duh [DAYS]      List "Duh?" candidates for This Week in Duh first seen in
                         the last DAYS days, newest first (default: $DEFAULT_DUH_DAYS, i.e. this week):
                         Fark [Obvious] stories and headlines with the phrases in
-                        [duh] in sources.toml, as on the site's Duh? tab.
+                        [duh] in sources.toml, as on the site's Duh? tab
+                        (not the ones you flagged Duh! yourself).
   -l, --list [DAYS]     List stories first seen on the Luldinator more than DAYS
                         days ago, oldest first (default: $DEFAULT_LIST_DAYS, i.e. 3 weeks).
                         Shows what --purge DAYS would delete.
@@ -48,7 +49,7 @@ Options:
                         and asks first. The database is backed up to backups/
                         before anything is deleted.
   --purge-read          Delete every story you've read on the site, however new or
-                        old, except ones marked Maybe? or Yes! (so FINAL stays).
+                        old, except ones marked Maybe?, Yes! or Duh! (so FINAL stays).
                         Read marks come from the site at $SITE_URL, which sends
                         them as you read (not from snapshots or opened files).
                         Deleted stories aren't fetched again, and their copies
@@ -83,7 +84,7 @@ Examples:
   luldinator -p           # purge stories older than 3 weeks
   luldinator --purge 30
   luldinator --list-read  # what --purge-read would delete
-  luldinator --purge-read # delete read stories, keeping Maybe? and Yes!
+  luldinator --purge-read # delete read stories, keeping Maybe?, Yes! and Duh!
   luldinator -r           # undo the last purge
 EOF
 }
@@ -198,7 +199,7 @@ do_purge_read() {
   print "\nThese will be deleted from the database and the site, and won't be fetched again."
   print "Only read marks the site has sent count: if you read in another browser or a snapshot,"
   print "open $SITE_URL there first."
-  confirm "Purge all read stories (except Maybe? and Yes!)?" always || return 1
+  confirm "Purge all read stories (except Maybe?, Yes! and Duh!)?" always || return 1
   print "Backup: $(backup_db purge-read)"
   oddnews --no-fetch --purge-read --snapshot "$SNAPSHOT"
   print "To undo: luldinator --restore"
