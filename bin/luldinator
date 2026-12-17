@@ -32,6 +32,11 @@ Options:
   -h, --help            Show this help.
   -c, --compile         Fetch the latest stories, rebuild the site and update
                         $SNAPSHOT.
+  -a, --all             List every story on the site, newest first, with how you
+                        marked it (No!, Maybe?, Yes!, Duh!, read, or - for
+                        undecided). Then the totals, what's in the database but
+                        not on the site, and what each purge would delete now.
+                        Changes nothing.
   -n, --new [DAYS]      List stories first seen on the Luldinator in the last DAYS
                         days, newest first (default: $DEFAULT_NEW_DAYS, i.e. today's news).
   -d, --duh [DAYS]      List "Duh?" candidates for This Week in Duh first seen in
@@ -76,6 +81,8 @@ Options:
 
 Examples:
   luldinator -c
+  luldinator -a           # everything on the site, and what a purge would delete
+  luldinator -a | grep 'No!'
   luldinator -n           # today's news
   luldinator --new 7      # the last week
   luldinator -d           # This Week in Duh candidates
@@ -133,6 +140,10 @@ do_list() {
   fi
   print "$count stories first seen more than $(days_word $days) ago, oldest first:\n"
   print_stories "fetched_at < '$cutoff'" "fetched_at"
+}
+
+do_all() {
+  oddnews --list-all $SAFE_PURGE_DAYS
 }
 
 do_new() {
@@ -323,6 +334,7 @@ while (( $# )); do
   case $1 in
     -h|--help)    usage; return 0 ;;
     -c|--compile) action=compile ;;
+    -a|--all)     action=all ;;
     -s|--status)  action=status ;;
     -o|--open)    action=open ;;
     -b|--backups) action=backups ;;
@@ -348,6 +360,7 @@ done
 
 case $action in
   compile) do_compile ;;
+  all)     do_all ;;
   list)    do_list "$arg" ;;
   new)     do_new "$arg" ;;
   duh)     do_duh "$arg" ;;

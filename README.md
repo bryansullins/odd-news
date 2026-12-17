@@ -107,6 +107,7 @@ Install [uv](https://docs.astral.sh/uv/). The only dependency (`feedparser`) is 
 ./oddnews.py --snapshot ~/Desktop/odd-news.html   # also save a single-file copy to share
 ./oddnews.py --no-fetch --serve    # rebuild from the database without fetching first
 ./oddnews.py --no-fetch --purge 30 # delete stories first seen over 30 days ago (minimum 14), then rebuild
+./oddnews.py --list-all 21         # list every story on the site, with totals and what a purge would delete
 ./oddnews.py --list-read           # list what --purge-read would delete
 ./oddnews.py --no-fetch --purge-read   # delete read stories (except Maybe?, Yes! and Duh!), then rebuild
 ```
@@ -127,6 +128,7 @@ Run `luldinator` by itself (or with `-h` / `--help`) to see its options:
 |---|---|
 | `-h`, `--help` | Shows the options. |
 | `-c`, `--compile` | Fetches the latest stories, rebuilds the site and updates `~/Desktop/odd-news.html` (the same thing the hourly job does). |
+| `-a`, `--all` | Lists every story on the site, most recently first seen first, with when it was first seen, how you marked it (No!, Maybe?, Yes!, read, or `-` for undecided, plus Duh! if flagged), its source and headline. Then it shows the totals for each mark, how many stories are in the database but not on the site (older than the one-week window, hidden by the filter, or copies), and how many `--purge-read` and `--purge` (at its default 21 days) would delete right now, on the site and not shown. Marks are the ones the site at http://localhost:8000/ last sent. It changes nothing. Filter it with `grep`, e.g. `luldinator -a \| grep 'No!'`. `oddnews.py --list-all DAYS` does the same, with `DAYS` as the `--purge` age to count. |
 | `-n`, `--new [DAYS]` | Lists stories first seen on the Luldinator in the last `DAYS` days (default 1, today's news), newest first, with the time first seen, source and headline. |
 | `-d`, `--duh [DAYS]` | Lists Duh? candidates for This Week in Duh first seen in the last `DAYS` days (default 7), newest first: the same rules as the site's Duh? tab (see [What it builds](#what-it-builds)), except that the tab goes by when a story was published and this goes by when it was first seen. `oddnews.py --duh DAYS` does the same. Stories you flagged Duh! yourself aren't listed. |
 | `-l`, `--list [DAYS]` | Lists stories first seen on the Luldinator more than `DAYS` days ago (default 21, three weeks), oldest first, with the date, source and headline. It shows exactly what `--purge DAYS` would delete. |
