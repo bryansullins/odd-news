@@ -15,6 +15,7 @@ import csv
 import io
 import json
 import re
+import signal
 import sqlite3
 import sys
 import threading
@@ -547,6 +548,55 @@ def list_read(limit):
         print(f"... and {len(rows) - limit} more (see them all with: luldinator --list-read)")
 
 
+def list_all(purge_days):
+    """Print every story on the site with its marks, newest first seen first, then totals and
+    what each purge would delete now (`purge_days` is the age for --purge). Changes nothing."""
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # end quietly when piped to head
+    sources, exclude, _ = load_sources()
+    db = open_db()
+    try:
+        items, hidden = visible_items(db, sources, exclude)
+        marks = {r["id"]: r for r in db.execute("SELECT * FROM marks")}
+        synced, read_rows = last_sync(db), {r["id"] for r in read_targets(db)}
+        cutoff = datetime.fromtimestamp(time.time() - purge_days * 86400, timezone.utc).isoformat()
+        old_rows = {r["id"] for r in db.execute("SELECT id FROM items WHERE fetched_at < ?", (cutoff,))}
+        stored = db.execute("SELECT count(*) FROM items").fetchone()[0]
+        too_old = db.execute("SELECT count(*) FROM items WHERE created_utc < ?", (max_age_cutoff(),)).fetchone()[0]
+    finally:
+        db.close()
+    labels = {"no": "No!", "maybe": "Maybe?", "yes": "Yes!"}
+    counts = dict.fromkeys(("-", "read", "No!", "Maybe?", "Yes!"), 0)
+    duhs = 0
+    for item in sorted(items, key=lambda i: i["fetched_at"], reverse=True):
+        # a mark on any copy of a story counts, as on the site
+        mine = [marks[i] for i in item["ids"] if i in marks]
+        pick = next((m["pick"] for m in mine if m["pick"]), None)
+        status = labels.get(pick) or ("read" if any(m["read"] for m in mine) else "-")
+        duh = any(m["duh"] for m in mine)
+        counts[status] += 1
+        duhs += duh
+        seen_at = datetime.fromisoformat(item["fetched_at"]).astimezone().strftime("%Y-%m-%d %H:%M")
+        print(f"{seen_at}  {status + (' Duh!' if duh else ''):<11}  {item['source']:<20} {item['title']}")
+
+    print(f"\n{len(items):,} stories on the site")
+    for label, n, note in (("Undecided", counts["-"], ""),
+                           ("Read only", counts["read"], "   (marked read, no decision)"),
+                           ("No!", counts["No!"], ""), ("Maybe?", counts["Maybe?"], ""),
+                           ("Yes!", counts["Yes!"], ""), ("Duh!", duhs, "   (also counted above)")):
+        print(f"  {label + ':':<11} {n:>6,}{note}")
+    print(f"Marks last sent by the site: {synced}" if synced else
+          "No marks have reached the database yet: open the site at http://localhost:8000/ to send them.")
+    off = stored - len(items)
+    print(f"\nIn the database but not on the site: {off:,}\n  Older than {MAX_AGE_DAYS} days: {too_old:,}"
+          f" · hidden by filter: {hidden:,} · copies and others: {off - too_old - hidden:,}")
+    shown = {i["id"] for i in items}
+    print("\nWhat a purge would delete right now:")
+    for label, rows in (("Purge read (--purge-read):", read_rows),
+                        (f"By age (--purge, {purge_days} days):", old_rows)):
+        print(f"  {label:<27} {len(rows & shown):>5,} on the site + {len(rows - shown):,} not shown")
+
+
 def purge_read(db):
     """Delete read stories (see read_targets) and remember them so they stay gone."""
     rows, now = read_targets(db), datetime.now(timezone.utc).isoformat()
@@ -719,12 +769,17 @@ def main():
                              "except Maybe?, Yes! and Duh!")
     parser.add_argument("--list-read", type=int, nargs="?", const=0, metavar="N",
                         help="only list what --purge-read would delete (at most N; default all), then exit")
+    parser.add_argument("--list-all", type=int, metavar="DAYS",
+                        help="only list every story on the site with its marks, then totals and what a purge "
+                             "would delete (DAYS: the age to count for --purge), then exit")
     parser.add_argument("--duh", type=int, metavar="DAYS",
                         help="only list Duh? candidates first seen in the last DAYS days, then exit")
     args = parser.parse_args()
 
     if args.duh is not None:
         return list_duh(max(args.duh, 1))
+    if args.list_all is not None:
+        return list_all(max(args.list_all, MIN_PURGE_DAYS))
     if args.list_read is not None:
         return list_read(max(args.list_read, 0))
     run_once(args)

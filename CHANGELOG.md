@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.12.0] - 2026-12-16
+
+### Added
+- `luldinator -a`/`--all` and `oddnews.py --list-all DAYS`: list every story on the site with its mark (No!, Maybe?, Yes!, Duh!, read or undecided), then totals, what's in the database but not on the site, and how many stories `--purge-read` and `--purge` would delete right now. They change nothing.
+
 ## [3.11.0] - 2026-12-16
 
 ### Added
